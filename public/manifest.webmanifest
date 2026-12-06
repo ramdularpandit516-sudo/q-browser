@@ -1,0 +1,12 @@
+{
+  "name": "Q Browser",
+  "short_name": "Q Browser",
+  "description": "A fast, secure, independent browser and search engine by Purav Raj (Quantrexa).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0f1e",
+  "theme_color": "#0a0f1e",
+  "icons": [
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

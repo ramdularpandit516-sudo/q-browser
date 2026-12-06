@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: q-browser
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: OWNER_API_KEY
+        value: quantrexa-purav-8292
+      - key: OWNER_EMAIL
+        value: quantrexa.info@gamil.com

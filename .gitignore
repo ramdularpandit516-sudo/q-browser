@@ -1,0 +1,10 @@
+node_modules/
+.env
+.DS_Store
+*.log
+npm-debug.log*
+data/db.json
+dist/
+build/
+electron/dist/
+.env.local

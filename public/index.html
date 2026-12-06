@@ -1,0 +1,609 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Q Browser - A fast, secure, independent browser and search engine by Purav Raj (Quantrexa). Web, image, video search, AI agent, and developer API." />
+  <meta name="theme-color" content="#0a0f1e" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Q Browser â€” Fast. Private. Powerful.</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand" id="brandHome" title="Q Browser Home">
+      <div class="brand-logo">
+        <svg viewBox="0 0 64 64" width="36" height="36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="qg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#7c5cff"/>
+              <stop offset="100%" stop-color="#2ee6a6"/>
+            </linearGradient>
+          </defs>
+          <circle cx="30" cy="30" r="20" stroke="url(#qg)" stroke-width="6"/>
+          <line x1="44" y1="44" x2="58" y2="58" stroke="url(#qg)" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="30" cy="30" r="6" fill="url(#qg)" opacity="0.9"/>
+        </svg>
+      </div>
+      <div class="brand-name">Q <span>Browser</span></div>
+    </div>
+
+    <nav class="side-nav">
+      <button class="nav-item active" data-view="home" title="Home">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-view="search" title="Search">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Search</span>
+      </button>
+      <button class="nav-item" data-view="images" title="Images">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.3"/><path d="m21 16-5.5-5.5L4 22"/></svg>
+        <span>Images</span>
+      </button>
+      <button class="nav-item" data-view="videos" title="Videos">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+        <span>Videos</span>
+      </button>
+      <button class="nav-item" data-view="news" title="News">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h12v14H6a2 2 0 0 1-2-2V5z"/><path d="M16 7h4v10a2 2 0 0 1-2 2h-2"/><path d="M7 9h6M7 13h6"/></svg>
+        <span>News</span>
+      </button>
+      <button class="nav-item" data-view="ai" title="Q Agent AI">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M18.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/></svg>
+        <span>Q Agent</span>
+      </button>
+      <button class="nav-item" data-view="history" title="History">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>
+        <span>History</span>
+      </button>
+      <button class="nav-item" data-view="bookmarks" title="Bookmarks">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+        <span>Bookmarks</span>
+      </button>
+      <button class="nav-item" data-view="apikeys" title="Developer API">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/></svg>
+        <span>Dev API</span>
+      </button>
+      <button class="nav-item" data-view="settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h3l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 1.5-2.6L18.9 13a7 7 0 0 0 .1-1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="vpn-pill" id="vpnPill" title="Q Shield VPN (visual privacy mode)">
+        <span class="vpn-dot" id="vpnDot"></span>
+        <span id="vpnLabel">Q Shield: Off</span>
+      </div>
+      <div class="made-by">Made by <strong>Purav Raj</strong></div>
+    </div>
+  </aside>
+  <!-- Main -->
+  <div class="main">
+    <!-- Top bar -->
+    <header class="topbar">
+      <button class="icon-btn mobile-menu" id="mobileMenu" aria-label="Menu">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="nav-controls">
+        <button class="icon-btn" id="btnBack" title="Back (Alt+Left)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="icon-btn" id="btnForward" title="Forward (Alt+Right)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button class="icon-btn" id="btnRefresh" title="Refresh (Ctrl+R)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+        </button>
+        <button class="icon-btn" id="btnHome" title="Home">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        </button>
+      </div>
+
+      <div class="address-wrap">
+        <div class="address-bar">
+          <span class="address-lock" id="addressLock" title="Secure connection">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+          </span>
+          <input id="addressInput" type="text" placeholder="Search the web or type a URL..." autocomplete="off" spellcheck="false" />
+          <button class="icon-btn go-btn" id="btnGo" title="Go">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btnBookmark" title="Bookmark this page">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9L12 3z"/></svg>
+        </button>
+        <button class="icon-btn" id="btnFullscreen" title="Fullscreen (F11)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+        </button>
+        <button class="icon-btn" id="btnAgentToggle" title="Open Q Agent (Ctrl+K)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/></svg>
+        </button>
+        <div class="user-chip" id="userChip" title="Account">
+          <span id="userChipText">Sign in</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <main class="content" id="content">
+
+      <!-- HOME VIEW -->
+      <section class="view active" id="view-home">
+        <div class="home-hero">
+          <div class="home-glow"></div>
+          <div class="home-logo">
+            <svg viewBox="0 0 64 64" width="84" height="84" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="qg2" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#7c5cff"/>
+                  <stop offset="100%" stop-color="#2ee6a6"/>
+                </linearGradient>
+              </defs>
+              <circle cx="30" cy="30" r="20" stroke="url(#qg2)" stroke-width="5.5"/>
+              <line x1="44" y1="44" x2="58" y2="58" stroke="url(#qg2)" stroke-width="5.5" stroke-linecap="round"/>
+              <circle cx="30" cy="30" r="6" fill="url(#qg2)" opacity="0.9"/>
+            </svg>
+          </div>
+          <h1 class="home-title">Q <span class="grad">Browser</span></h1>
+          <p class="home-sub">Fast. Private. Independent. A browser that respects you.</p>
+
+          <div class="home-search">
+            <div class="home-search-bar">
+              <svg class="hs-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="homeSearchInput" type="text" placeholder="Search the web or enter a URL..." autocomplete="off" />
+              <button class="hs-go" id="homeSearchBtn">Search</button>
+            </div>
+            <div class="search-tabs">
+              <button class="stab active" data-stype="web">Web</button>
+              <button class="stab" data-stype="images">Images</button>
+              <button class="stab" data-stype="videos">Videos</button>
+              <button class="stab" data-stype="news">News</button>
+            </div>
+          </div>
+
+          <div class="quick-links">
+            <a class="qlink" data-url="https://www.youtube.com">
+              <span class="qlink-icon" style="background:#ff00331a;color:#ff4d6d;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M23 12s0-3.2-.4-4.7a2.5 2.5 0 0 0-1.8-1.8C19.2 5 12 5 12 5s-7.2 0-8.8.5a2.5 2.5 0 0 0-1.8 1.8C1 8.8 1 12 1 12s0 3.2.4 4.7a2.5 2.5 0 0 0 1.8 1.8C4.8 19 12 19 12 19s7.2 0 8.8-.5a2.5 2.5 0 0 0 1.8-1.8c.4-1.5.4-4.7.4-4.7zM9.8 15.5v-7l5.8 3.5-5.8 3.5z"/></svg>
+              </span>
+              <span>YouTube</span>
+            </a>
+            <a class="qlink" data-url="https://github.com">
+              <span class="qlink-icon" style="background:#ffffff12;color:#e6edf3;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 5.2 18.3 5.5 18.3 5.5c.7 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.2 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+              </span>
+              <span>GitHub</span>
+            </a>
+            <a class="qlink" data-url="https://mail.google.com">
+              <span class="qlink-icon" style="background:#ea43351a;color:#ff6a5b;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+              </span>
+              <span>Gmail</span>
+            </a>
+            <a class="qlink" data-url="https://www.wikipedia.org">
+              <span class="qlink-icon" style="background:#a0a0a01a;color:#e6edf3;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12.09 13.412 9.5 7.41h.936l1.926 4.57 1.91-4.57h.936l-2.594 6.002 2.926 6.705 4.29-11.213h-1.45V7.41h4.035v1.494h-1.05l-5.412 13.685h-.93l-3.008-6.79-3.01 6.79h-.93L2.664 8.904H1.5V7.41h4.695v1.494H4.72l4.27 11.213 3.1-6.705z"/></svg>
+              </span>
+              <span>Wikipedia</span>
+            </a>
+            <a class="qlink" data-url="https://x.com">
+              <span class="qlink-icon" style="background:#ffffff12;color:#e6edf3;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+              </span>
+              <span>X</span>
+            </a>
+            <a class="qlink" data-url="https://chat.openai.com">
+              <span class="qlink-icon" style="background:#2ee6a61a;color:#2ee6a6;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3a5 5 0 0 0-4.5 7.2A5 5 0 0 0 7 19.5 5 5 0 0 0 15.5 21a5 5 0 0 0 3.8-8.2A5 5 0 0 0 17 4.5 5 5 0 0 0 12 3z"/><path d="M8 10h4l2 4"/></svg>
+              </span>
+              <span>ChatGPT</span>
+            </a>
+            <a class="qlink" data-url="https://www.instagram.com">
+              <span class="qlink-icon" style="background:#e1306c1a;color:#ff6fa0;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+              </span>
+              <span>Instagram</span>
+            </a>
+            <a class="qlink" data-url="https://news.ycombinator.com">
+              <span class="qlink-icon" style="background:#ff66001a;color:#ff8a3d;">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M4 4h16v16H4z" fill="none"/><path d="M5 5h14v14H5V5zm2 2 4.2 7.3V18h1.6v-3.7L17 7h-1.8l-3.1 5.7L8.9 7H7z"/></svg>
+              </span>
+              <span>Hacker News</span>
+            </a>
+          </div>
+
+          <div class="home-features">
+            <div class="hf-card">
+              <div class="hf-icon">ðŸ”’</div>
+              <h3>Private & Secure</h3>
+              <p>No tracking. Your history stays on your device. Built with security-first defaults.</p>
+            </div>
+            <div class="hf-card">
+              <div class="hf-icon">âš¡</div>
+              <h3>Fast & Light</h3>
+              <p>Clean, modern interface that loads instantly and stays out of your way.</p>
+            </div>
+            <div class="hf-card">
+              <div class="hf-icon">ðŸ¤–</div>
+              <h3>Q Agent AI</h3>
+              <p>A powerful built-in AI assistant to help you search, write, code, and more.</p>
+            </div>
+            <div class="hf-card">
+              <div class="hf-icon">ðŸ§©</div>
+              <h3>Developer API</h3>
+              <p>Web, image, video & news search APIs. 1000 free requests/day per key.</p>
+            </div>
+          </div>
+
+          <p class="home-footer-note">Made with â¤ï¸ by <strong>Purav Raj</strong> (Quantrexa) Â· <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
+        </div>
+      </section>
+      <!-- SEARCH RESULTS VIEW -->
+      <section class="view" id="view-search">
+        <div class="results-wrap">
+          <div class="results-header">
+            <div class="results-tabs">
+              <button class="rtab active" data-rtype="web">Web</button>
+              <button class="rtab" data-rtype="images">Images</button>
+              <button class="rtab" data-rtype="videos">Videos</button>
+              <button class="rtab" data-rtype="news">News</button>
+            </div>
+            <div class="results-meta" id="resultsMeta"></div>
+          </div>
+          <div class="results-list" id="resultsList">
+            <div class="empty-state">
+              <div class="empty-icon">ðŸ”Ž</div>
+              <h3>Search the web</h3>
+              <p>Type a query in the address bar to see results.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- IMAGES VIEW -->
+      <section class="view" id="view-images">
+        <div class="results-wrap">
+          <div class="results-header">
+            <h2 class="view-title">Image Search</h2>
+            <p class="view-sub">Find images from across the web.</p>
+          </div>
+          <div class="search-inline">
+            <input id="imageSearchInput" type="text" placeholder="Search images..." />
+            <button class="btn-primary" id="imageSearchBtn">Search</button>
+          </div>
+          <div class="results-meta" id="imageMeta"></div>
+          <div class="image-grid" id="imageGrid">
+            <div class="empty-state"><div class="empty-icon">ðŸ–¼ï¸</div><h3>Search for images</h3><p>Try "nature", "technology", "India"...</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIDEOS VIEW -->
+      <section class="view" id="view-videos">
+        <div class="results-wrap">
+          <div class="results-header">
+            <h2 class="view-title">Video Search</h2>
+            <p class="view-sub">Discover videos from the web.</p>
+          </div>
+          <div class="search-inline">
+            <input id="videoSearchInput" type="text" placeholder="Search videos..." />
+            <button class="btn-primary" id="videoSearchBtn">Search</button>
+          </div>
+          <div class="results-meta" id="videoMeta"></div>
+          <div class="video-grid" id="videoGrid">
+            <div class="empty-state"><div class="empty-icon">ðŸŽ¬</div><h3>Search for videos</h3><p>Try "coding", "music", "travel"...</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- NEWS VIEW -->
+      <section class="view" id="view-news">
+        <div class="results-wrap">
+          <div class="results-header">
+            <h2 class="view-title">News</h2>
+            <p class="view-sub">Stay updated with what's happening.</p>
+          </div>
+          <div class="search-inline">
+            <input id="newsSearchInput" type="text" placeholder="Search news..." />
+            <button class="btn-primary" id="newsSearchBtn">Search</button>
+          </div>
+          <div class="results-meta" id="newsMeta"></div>
+          <div class="results-list" id="newsList">
+            <div class="empty-state"><div class="empty-icon">ðŸ“°</div><h3>Search the news</h3><p>Try "technology", "India", "sports"...</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI VIEW -->
+      <section class="view" id="view-ai">
+        <div class="ai-wrap">
+          <div class="ai-header">
+            <div class="ai-header-left">
+              <div class="ai-avatar">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/></svg>
+              </div>
+              <div>
+                <h2>Q Agent</h2>
+                <p>Your powerful AI assistant, built into Q Browser</p>
+              </div>
+            </div>
+            <button class="btn-ghost" id="aiClear">Clear chat</button>
+          </div>
+          <div class="ai-messages" id="aiMessages">
+            <div class="ai-msg assistant">
+              <div class="ai-msg-avatar">Q</div>
+              <div class="ai-msg-bubble">
+                <p>Hi! I'm <strong>Q Agent</strong>, your built-in AI assistant in Q Browser. I can help you search, summarize, write, code, plan, and answer questions. What can I help you with today?</p>
+              </div>
+            </div>
+          </div>
+          <div class="ai-input-wrap">
+            <textarea id="aiInput" rows="1" placeholder="Ask Q Agent anything... (Enter to send, Shift+Enter for new line)"></textarea>
+            <button class="btn-primary ai-send" id="aiSend">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+            </button>
+          </div>
+          <p class="ai-note">Q Agent is powered by Groq. Made by Purav Raj (Quantrexa).</p>
+        </div>
+      </section>
+      <!-- HISTORY VIEW -->
+      <section class="view" id="view-history">
+        <div class="panel-wrap">
+          <div class="panel-header">
+            <div>
+              <h2 class="view-title">History</h2>
+              <p class="view-sub">Your browsing history stays on this device only.</p>
+            </div>
+            <button class="btn-ghost danger" id="clearHistory">Clear all</button>
+          </div>
+          <div class="list-cards" id="historyList"></div>
+        </div>
+      </section>
+
+      <!-- BOOKMARKS VIEW -->
+      <section class="view" id="view-bookmarks">
+        <div class="panel-wrap">
+          <div class="panel-header">
+            <div>
+              <h2 class="view-title">Bookmarks</h2>
+              <p class="view-sub">Your saved pages, stored locally.</p>
+            </div>
+            <button class="btn-ghost danger" id="clearBookmarks">Clear all</button>
+          </div>
+          <div class="list-cards" id="bookmarksList"></div>
+        </div>
+      </section>
+
+      <!-- API KEYS / DEV VIEW -->
+      <section class="view" id="view-apikeys">
+        <div class="panel-wrap">
+          <div class="panel-header">
+            <div>
+              <h2 class="view-title">Developer API</h2>
+              <p class="view-sub">Use Q Browser Search APIs in your own apps. 1000 free requests/day per key.</p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn-ghost" id="btnShowAuth">Account</button>
+              <button class="btn-primary" id="btnCreateKey">+ Create API Key</button>
+            </div>
+          </div>
+
+          <div class="api-info-banner">
+            <div class="aib-left">
+              <h3>ðŸš€ Q Search API</h3>
+              <p>Endpoints: <code>/api/v1/web</code> <code>/api/v1/images</code> <code>/api/v1/videos</code> <code>/api/v1/news</code> <code>/api/v1/suggest</code></p>
+              <p>Auth: send header <code>X-API-Key: YOUR_KEY</code>. Owner key <code>quantrexa-purav-8292</code> has unlimited access.</p>
+            </div>
+          </div>
+
+          <div class="api-usage-summary" id="apiUsageSummary"></div>
+
+          <div class="keys-list" id="keysList">
+            <div class="empty-state small"><div class="empty-icon">ðŸ”‘</div><h3>Sign in to manage API keys</h3><p>Create an account to get your free API key (1000 requests/day).</p></div>
+          </div>
+
+          <div class="code-block-card">
+            <div class="code-block-header">
+              <span>Example request</span>
+              <button class="btn-ghost" id="copyExample">Copy</button>
+            </div>
+            <pre class="code-block" id="apiExample">curl "https://YOUR-APP.onrender.com/api/v1/web?q=india&limit=10" \
+  -H "X-API-Key: YOUR_API_KEY"</pre>
+          </div>
+
+          <div class="code-block-card">
+            <div class="code-block-header"><span>More examples</span></div>
+            <pre class="code-block"># Image search
+GET /api/v1/images?q=nature&limit=20
+
+# Video search
+GET /api/v1/videos?q=coding&limit=10
+
+# News search
+GET /api/v1/news?q=technology&limit=10
+
+# Suggestions
+GET /api/v1/suggest?q=how+to
+
+# Response includes meta: { unlimited, usage, limit }</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section class="view" id="view-settings">
+        <div class="panel-wrap">
+          <div class="panel-header">
+            <div>
+              <h2 class="view-title">Settings</h2>
+              <p class="view-sub">Customize your Q Browser experience.</p>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">Search</h3>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Default search type</span>
+                <span class="setting-desc">What to search when you type in the home bar.</span>
+              </div>
+              <select id="settingDefaultSearch" class="select-input">
+                <option value="web">Web</option>
+                <option value="images">Images</option>
+                <option value="videos">Videos</option>
+                <option value="news">News</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Safe search filter</span>
+                <span class="setting-desc">Hide explicit results where supported.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingSafeSearch" checked /><span class="toggle-slider"></span></label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">Privacy & Security</h3>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Save browsing history</span>
+                <span class="setting-desc">Store visited pages locally on this device.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingHistory" checked /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Q Shield (Privacy Mode)</span>
+                <span class="setting-desc">Visual privacy indicator. For full network VPN, use a trusted system VPN alongside Q Browser.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingVpn" /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Block popups in web view</span>
+                <span class="setting-desc">Recommended for safer browsing.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingPopups" checked /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Clear local data</span>
+                <span class="setting-desc">Remove history, bookmarks, and settings from this device.</span>
+              </div>
+              <button class="btn-ghost danger" id="btnClearLocal">Clear data</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">About Q Browser</h3>
+            <div class="about-card">
+              <div class="about-logo">
+                <svg viewBox="0 0 64 64" width="56" height="56" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs><linearGradient id="qg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7c5cff"/><stop offset="100%" stop-color="#2ee6a6"/></linearGradient></defs>
+                  <circle cx="30" cy="30" r="20" stroke="url(#qg3)" stroke-width="5.5"/>
+                  <line x1="44" y1="44" x2="58" y2="58" stroke="url(#qg3)" stroke-width="5.5" stroke-linecap="round"/>
+                  <circle cx="30" cy="30" r="6" fill="url(#qg3)" opacity="0.9"/>
+                </svg>
+              </div>
+              <div>
+                <h4>Q Browser <span class="ver">v1.0.0</span></h4>
+                <p>A fast, secure, independent personal browser by <strong>Purav Raj</strong> (Quantrexa).</p>
+                <p>Support: <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
+                <p class="muted">Built for privacy, speed, and freedom. Independent â€” no Chrome history, no tracking.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WEB VIEW (iframe) -->
+      <section class="view" id="view-web">
+        <div class="webview-wrap">
+          <div class="webview-toolbar">
+            <div class="webview-url" id="webviewUrl">about:blank</div>
+            <div class="webview-actions">
+              <button class="btn-ghost small" id="webOpenNew">Open in new tab</button>
+              <button class="btn-ghost small" id="webClose">Close</button>
+            </div>
+          </div>
+          <div class="webview-notice" id="webviewNotice">
+            <span>Some websites block embedding for security. If a page doesn't load, use "Open in new tab".</span>
+            <button class="notice-dismiss" id="dismissNotice">Ã—</button>
+          </div>
+          <iframe id="webFrame" class="web-frame" src="about:blank" title="Web view" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+        </div>
+      </section>
+
+    </main>
+  </div>
+  <!-- Auth Modal -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="authModalTitle">Sign in to Q Browser</h3>
+        <button class="icon-btn" id="authClose"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth="login">Sign in</button>
+          <button class="auth-tab" data-auth="register">Create account</button>
+        </div>
+        <form id="loginForm" class="auth-form">
+          <label>Email<input type="email" id="loginEmail" required placeholder="you@example.com" /></label>
+          <label>Password<input type="password" id="loginPassword" required placeholder="Your password" /></label>
+          <button type="submit" class="btn-primary full">Sign in</button>
+        </form>
+        <form id="registerForm" class="auth-form" style="display:none">
+          <label>Name<input type="text" id="regName" required placeholder="Your name" /></label>
+          <label>Email<input type="email" id="regEmail" required placeholder="you@example.com" /></label>
+          <label>Password<input type="password" id="regPassword" required minlength="6" placeholder="At least 6 characters" /></label>
+          <button type="submit" class="btn-primary full">Create account</button>
+          <p class="form-note">Creating an account gives you a free API key (1000 requests/day).</p>
+        </form>
+        <div class="auth-msg" id="authMsg"></div>
+        <div class="auth-logged-in" id="authLoggedIn" style="display:none">
+          <p>Signed in as <strong id="authUserName"></strong></p>
+          <p class="muted" id="authUserEmail"></p>
+          <button class="btn-ghost danger" id="btnLogout">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal (for API key display) -->
+  <div class="modal-overlay" id="keyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Your new API key</h3>
+        <button class="icon-btn" id="keyModalClose"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Copy this key now. It gives you 1000 requests/day across web, image, video, news, and suggest APIs.</p>
+        <div class="key-reveal">
+          <code id="newKeyValue"></code>
+          <button class="btn-primary" id="copyNewKey">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
+
