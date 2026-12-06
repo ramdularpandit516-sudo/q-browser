@@ -213,37 +213,54 @@ function decodeHtml(s){ return String(s||'').replace(/<[^>]+>/g,'').replace(/&am
 
 function isAdUrl(u){ return /duckduckgo\.com\/y\.js|bing\.com\/aclick|ad_domain=|ad_provider=/.test(u||''); }
 async function ddgHtmlSearch(q, limit) {
-  const r = await fetch('https://html.duckduckgo.com/html/', {
-    method: 'POST',
-    timeout: 12000,
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml',
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: 'q=' + encodeURIComponent(q) + '&b='
-  });
-  const html = await r.text();
-  const results = [];
-  // Match result blocks
-  const blockRe = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  let m;
-  while ((m = blockRe.exec(html)) && results.length < limit) {
-    const url = decodeDDGRedirect(m[1]);
-    const title = decodeHtml(m[2]);
-    if (url && title && url.startsWith('http'))       if (isAdUrl(url)) continue;
-      results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
+  const endpoints = [
+    { url: 'https://html.duckduckgo.com/html/', opts: { method: 'POST', body: 'q=' + encodeURIComponent(q) + '&b=&kl=us-en', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } } },
+    { url: 'https://lite.duckduckgo.com/lite/', opts: { method: 'POST', body: 'q=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } } }
+  ];
+  for (const ep of endpoints) {
+    try {
+      const r = await fetch(ep.url, {
+        timeout: 12000,
+        ...ep.opts,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,*/*',
+          ...(ep.opts.headers || {})
+        }
+      });
+      const html = await r.text();
+      const results = [];
+      const blockRe = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+      let m;
+      while ((m = blockRe.exec(html)) && results.length < limit) {
+        const url = decodeDDGRedirect(m[1]);
+        const title = decodeHtml(m[2]);
+        if (url && title && url.startsWith('http') && !isAdUrl(url)) {
+          results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
+        }
+      }
+      if (results.length === 0) {
+        const liteRe = /<a[^>]+rel="nofollow"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+        let lm;
+        while ((lm = liteRe.exec(html)) && results.length < limit) {
+          const url = decodeDDGRedirect(lm[1]);
+          const title = decodeHtml(lm[2]);
+          if (url && title && url.startsWith('http') && !isAdUrl(url) && !url.includes('duckduckgo.com')) {
+            results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
+          }
+        }
+      }
+      const snipRe = /class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\//g;
+      let i = 0; let sm;
+      while ((sm = snipRe.exec(html)) && i < results.length) { results[i].snippet = decodeHtml(sm[1]); i++; }
+      const tdRe = /<td[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>/g;
+      let k = 0; let tm;
+      while ((tm = tdRe.exec(html)) && k < results.length) { if (!results[k].snippet) results[k].snippet = decodeHtml(tm[1]); k++; }
+      if (results.length) return results;
+    } catch (e) { /* try next */ }
   }
-  // try to attach snippets
-  const snipRe = /class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\//g;
-  let i = 0; let sm;
-  while ((sm = snipRe.exec(html)) && i < results.length) {
-    results[i].snippet = decodeHtml(sm[1]);
-    i++;
-  }
-  return results;
+  return [];
 }
-
 async function webSearch(query, limit = 10) {
   const q = String(query || '').trim();
   if (!q) return { query: q, results: [], provider: 'qsearch' };
@@ -598,6 +615,27 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log('Q Browser server running on port ' + PORT);
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
