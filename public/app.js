@@ -228,14 +228,26 @@
     const u = normalizeUrl(url) || url;
     if (!u) return;
     addressInput.value = u;
+    addHistory({ title: domainFromUrl(u) || u, url: u, type: 'page' });
+    // Desktop app: open real independent window (no Chrome history, sites work fully)
+    if (window.qbrowserDesktop && window.qbrowserDesktop.isDesktop) {
+      window.open(u, '_blank');
+      showToast('Opened in Q Browser window');
+      return;
+    }
+    // Web mode: try in-app viewer; some sites block embedding
     document.getElementById('webviewUrl').textContent = u;
     document.getElementById('webFrame').src = u;
     showView('web');
-    addHistory({ title: domainFromUrl(u) || u, url: u, type: 'page' });
   }
   document.getElementById('webOpenNew').addEventListener('click', () => {
     const u = document.getElementById('webFrame').src;
-    if (u && u !== 'about:blank') window.open(u, '_blank', 'noopener');
+    if (u && u !== 'about:blank') window.open(u, '_blank');
+  });
+  document.getElementById('webFullscreen').addEventListener('click', () => {
+    const frame = document.getElementById('webFrame');
+    if (frame.requestFullscreen) frame.requestFullscreen().catch(()=>{});
+    else if (frame.webkitRequestFullscreen) frame.webkitRequestFullscreen();
   });
   document.getElementById('webClose').addEventListener('click', () => { document.getElementById('webFrame').src = 'about:blank'; showView('home'); });
   document.getElementById('dismissNotice').addEventListener('click', () => document.getElementById('webviewNotice').classList.add('hidden'));
@@ -317,7 +329,7 @@
 
   function renderWebResults(results, data) {
     const meta = [];
-    if (data && data.provider) meta.push('Source: ' + data.provider);
+    // source hidden for unified experience
     if (results.length) meta.push(results.length + ' results');
     resultsMeta.textContent = meta.join(' Â· ');
     if (!results.length) {
@@ -742,7 +754,7 @@
 
   // ---------- PWA ----------
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+    window.addEventListener('load', () => { if (!window.qbrowserDesktop) navigator.serviceWorker.register('/sw.js').catch(() => {}); });
   }
   let deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; showToast('Q Browser can be installed. Use browser menu > Install app.'); });
@@ -764,4 +776,10 @@
   else init();
 
 })();
+
+
+
+
+
+
 

@@ -537,14 +537,15 @@ GET /api/v1/suggest?q=how+to
             <div class="webview-url" id="webviewUrl">about:blank</div>
             <div class="webview-actions">
               <button class="btn-ghost small" id="webOpenNew">Open in new tab</button>
+              <button class="btn-ghost small" id="webFullscreen">Full screen</button>
               <button class="btn-ghost small" id="webClose">Close</button>
             </div>
           </div>
           <div class="webview-notice" id="webviewNotice">
-            <span>Some websites block embedding for security. If a page doesn't load, use "Open in new tab".</span>
+            <span>Some websites block embedding in web mode. For full compatibility (all websites, no Chrome history), download the Q Browser Desktop app. You can also use "Open in new tab".</span>
             <button class="notice-dismiss" id="dismissNotice">Ã—</button>
           </div>
-          <iframe id="webFrame" class="web-frame" src="about:blank" title="Web view" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+          <iframe id="webFrame" class="web-frame" src="about:blank" title="Web view" allow="fullscreen; autoplay; clipboard-read; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-top-navigation-by-user-activation"></iframe>
         </div>
       </section>
 
@@ -606,4 +607,11 @@ GET /api/v1/suggest?q=how+to
   <script src="/app.js"></script>
 </body>
 </html>
+
+
+
+
+
+
+
 

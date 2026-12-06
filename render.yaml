@@ -1,4 +1,4 @@
-services:
+﻿services:
   - type: web
     name: q-browser
     env: node
@@ -14,8 +14,9 @@ services:
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: qwen/qwen3.8-27b
       - key: OWNER_API_KEY
         value: quantrexa-purav-8292
       - key: OWNER_EMAIL
         value: quantrexa.info@gamil.com
+

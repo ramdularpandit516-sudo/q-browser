@@ -1,13 +1,13 @@
-# Q Browser
+﻿# Q Browser
 
 A fast, secure, independent personal browser + search engine web app by **Purav Raj (Quantrexa)**.
 
 **Support:** quantrexa.info@gamil.com
 
 ## Features
-- **Independent browser experience** (no Chrome history, no external browser history) — history/bookmarks stored locally on your device
+- **Independent browser experience** (no Chrome history, no external browser history) â€” history/bookmarks stored locally on your device
 - **Web / Image / Video / News search** in one place
-- **Q Agent** — built-in AI assistant (Groq-powered)
+- **Q Agent** â€” built-in AI assistant (Groq-powered)
 - **Developer Search API** (`/api/v1/*`) with API keys
   - **1000 requests/day** per user API key
   - **Owner key `quantrexa-purav-8292`** = unlimited requests
@@ -53,16 +53,16 @@ Open http://localhost:3000
 
 See `.env.example`. Important ones:
 
-- `GROQ_API_KEY` — Groq API key for Q Agent (required for AI)
-- `JWT_SECRET` — long random secret for auth tokens
-- `OWNER_API_KEY` — owner unlimited key (default: `quantrexa-purav-8292`)
-- `GOOGLE_CSE_KEY` + `GOOGLE_CSE_ID` or `SERPER_API_KEY` — for full web/news search results (fallbacks to DuckDuckGo/Wikipedia without keys)
-- `PEXELS_API_KEY` / `PIXABAY_API_KEY` — for rich image/video results (falls back to Wikimedia for images)
+- `GROQ_API_KEY` â€” Groq API key for Q Agent (required for AI)
+- `JWT_SECRET` â€” long random secret for auth tokens
+- `OWNER_API_KEY` â€” owner unlimited key (default: `quantrexa-purav-8292`)
+- `GOOGLE_CSE_KEY` + `GOOGLE_CSE_ID` or `SERPER_API_KEY` â€” for full web/news search results (fallbacks to DuckDuckGo/Wikipedia without keys)
+- `PEXELS_API_KEY` / `PIXABAY_API_KEY` â€” for rich image/video results (falls back to Wikimedia for images)
 
 ## Deploy on Render
 
 1. Push this repo to GitHub.
-2. On Render: **New +** → **Web Service** → connect the repo.
+2. On Render: **New +** â†’ **Web Service** â†’ connect the repo.
 3. Settings:
    - **Build Command:** `npm install`
    - **Start Command:** `npm start`
@@ -80,3 +80,4 @@ A `render.yaml` is included for blueprint deploy.
 ## Made by
 **Purav Raj** (Quantrexa)  
 quantrexa.info@gamil.com
+

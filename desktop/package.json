@@ -1,0 +1,38 @@
+﻿{
+  "name": "q-browser-desktop",
+  "version": "1.0.0",
+  "description": "Q Browser Desktop - independent browser by Purav Raj (Quantrexa)",
+  "main": "main.js",
+  "author": "Purav Raj <quantrexa.info@gamil.com>",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^31.3.1",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.quantrexa.qbrowser",
+    "productName": "Q Browser",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png"
+    ],
+    "win": { "target": ["nsis","portable"] },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Q Browser"
+    }
+  }
+}
+

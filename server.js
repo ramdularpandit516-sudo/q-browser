@@ -1,4 +1,4 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const cors = require('cors');
@@ -18,7 +18,7 @@ const OWNER_API_KEY = process.env.OWNER_API_KEY || 'quantrexa-purav-8292';
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'quantrexa.info@gamil.com').toLowerCase();
 const DAILY_LIMIT = 1000;
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b';
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -190,24 +190,74 @@ function normalizeWeb(items) {
   })).filter(x => x.url);
 }
 
-// ---------- Web search (multi-provider fallback) ----------
+// ---------- Web search (multi-source, unified) ----------
+function decodeDDGRedirect(href) {
+  try {
+    if (!href) return '';
+    if (href.startsWith('//duckduckgo.com/l/?')) {
+      const u = new URL('https:' + href);
+      const uddg = u.searchParams.get('uddg');
+      if (uddg) return decodeURIComponent(uddg);
+    }
+    if (href.startsWith('/l/?')) {
+      const u = new URL('https://duckduckgo.com' + href);
+      const uddg = u.searchParams.get('uddg');
+      if (uddg) return decodeURIComponent(uddg);
+    }
+    if (href.startsWith('http')) return href;
+  } catch (e) {}
+  return href;
+}
+function domainFromUrlSafe(u) { try { return new URL(u).hostname.replace(/^www\./,''); } catch { return ''; } }
+function decodeHtml(s){ return String(s||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim(); }
+
+function isAdUrl(u){ return /duckduckgo\.com\/y\.js|bing\.com\/aclick|ad_domain=|ad_provider=/.test(u||''); }
+async function ddgHtmlSearch(q, limit) {
+  const r = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
+    timeout: 12000,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml'
+    }
+  });
+  const html = await r.text();
+  const results = [];
+  // Match result blocks
+  const blockRe = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = blockRe.exec(html)) && results.length < limit) {
+    const url = decodeDDGRedirect(m[1]);
+    const title = decodeHtml(m[2]);
+    if (url && title && url.startsWith('http'))       if (isAdUrl(url)) continue;
+      results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
+  }
+  // try to attach snippets
+  const snipRe = /class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\//g;
+  let i = 0; let sm;
+  while ((sm = snipRe.exec(html)) && i < results.length) {
+    results[i].snippet = decodeHtml(sm[1]);
+    i++;
+  }
+  return results;
+}
+
 async function webSearch(query, limit = 10) {
   const q = String(query || '').trim();
-  if (!q) return { query: q, results: [], provider: 'none' };
+  if (!q) return { query: q, results: [], provider: 'qsearch' };
 
-  // 1. Google CSE
+  // 1. Google CSE (if configured)
   const gKey = process.env.GOOGLE_CSE_KEY;
   const gId = process.env.GOOGLE_CSE_ID;
   if (gKey && gId) {
     try {
       const url = 'https://www.googleapis.com/customsearch/v1?key=' + encodeURIComponent(gKey) + '&cx=' + encodeURIComponent(gId) + '&q=' + encodeURIComponent(q) + '&num=' + Math.min(limit,10);
       const j = await safeFetchJson(url);
-      const results = (j.items || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.displayLink }));
-      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'google_cse' };
+      const results = (j.items || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.displayLink || domainFromUrlSafe(it.link) }));
+      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
     } catch (e) { /* fallback */ }
   }
 
-  // 2. Serper.dev
+  // 2. Serper.dev (if configured)
   const serper = process.env.SERPER_API_KEY;
   if (serper) {
     try {
@@ -218,55 +268,67 @@ async function webSearch(query, limit = 10) {
         timeout: 12000
       });
       const j = await r.json();
-      const results = (j.organic || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.source }));
-      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'serper' };
+      const results = (j.organic || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.source || domainFromUrlSafe(it.link) }));
+      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
     } catch (e) { /* fallback */ }
   }
 
-  // 3. DuckDuckGo Instant Answer (free, no key)
+  // 3. Free multi-source aggregation (DDG HTML + DDG Instant + Wikipedia)
+  let merged = [];
+  const seen = new Set();
+    const pushUnique = (arr) => {
+    for (const it of (arr||[])) {
+      const u = (it.url || '').replace(/\/$/, '');
+      if (!u || seen.has(u)) continue;
+      seen.add(u);
+      merged.push(it);
+    }
+  };
+
+  try { pushUnique(await ddgHtmlSearch(q, limit)); } catch (e) { /* ignore */ }
+
   try {
     const url = 'https://api.duckduckgo.com/?q=' + encodeURIComponent(q) + '&format=json&no_redirect=1&no_html=1&skip_disambig=0';
     const j = await safeFetchJson(url);
     const results = [];
     if (j.AbstractURL) {
-      results.push({ title: j.Heading || q, url: j.AbstractURL, snippet: j.AbstractText || '', source: j.AbstractSource || 'DuckDuckGo' });
+      results.push({ title: j.Heading || q, url: j.AbstractURL, snippet: j.AbstractText || '', source: domainFromUrlSafe(j.AbstractURL) || j.AbstractSource || '' });
     }
     (j.RelatedTopics || []).forEach(t => {
       if (t.FirstURL && t.Text) {
-        results.push({ title: t.Text.split(' - ')[0].slice(0, 120), url: t.FirstURL, snippet: t.Text, source: 'DuckDuckGo' });
+        results.push({ title: t.Text.split(' - ')[0].slice(0, 120), url: t.FirstURL, snippet: t.Text, source: domainFromUrlSafe(t.FirstURL) });
       } else if (t.Topics) {
         t.Topics.forEach(st => {
-          if (st.FirstURL && st.Text) results.push({ title: st.Text.split(' - ')[0].slice(0,120), url: st.FirstURL, snippet: st.Text, source: 'DuckDuckGo' });
+          if (st.FirstURL && st.Text) results.push({ title: st.Text.split(' - ')[0].slice(0,120), url: st.FirstURL, snippet: st.Text, source: domainFromUrlSafe(st.FirstURL) });
         });
       }
     });
-    // 3b. Wikipedia search supplement for better results
-    if (results.length < 5) {
-      try {
-        const w = await safeFetchJson('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&srlimit=' + limit);
-        (w.query && w.query.search || []).forEach(s => {
-          const url = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_'));
-          if (!results.find(r => r.url === url)) {
-            results.push({ title: s.title, url, snippet: String(s.snippet || '').replace(/<[^>]+>/g, ''), source: 'Wikipedia' });
-          }
-        });
-      } catch (e) {}
-    }
-    if (results.length) return { query: q, results: normalizeWeb(results).slice(0, limit), provider: 'duckduckgo+wiki' };
-  } catch (e) { /* fallback */ }
+    pushUnique(results);
+  } catch (e) { /* ignore */ }
 
-  // 4. Wikipedia open search as last resort
+  try {
+    const w = await safeFetchJson('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&srlimit=' + Math.min(limit, 8) + '&origin=*');
+    const wr = (w.query && w.query.search || []).map(s => {
+      const url = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_'));
+      return { title: s.title, url, snippet: decodeHtml(s.snippet || ''), source: 'wikipedia.org' };
+    });
+    pushUnique(wr);
+  } catch (e) { /* ignore */ }
+
+  if (merged.length) return { query: q, results: normalizeWeb(merged).slice(0, limit), provider: 'qsearch' };
+
+  // 4. Final fallback
   try {
     const w = await safeFetchJson('https://en.wikipedia.org/w/rest.php/v1/search/title?q=' + encodeURIComponent(q) + '&limit=' + limit);
     const results = (w.pages || []).map(p => ({
       title: p.title,
       url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(p.key),
       snippet: p.description || '',
-      source: 'Wikipedia'
+      source: 'wikipedia.org'
     }));
-    return { query: q, results: normalizeWeb(results), provider: 'wikipedia' };
+    return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
   } catch (e) {
-    return { query: q, results: [], provider: 'none', error: 'Search providers unavailable. Configure GOOGLE_CSE_KEY/GOOGLE_CSE_ID or SERPER_API_KEY for full web results.' };
+    return { query: q, results: [], provider: 'qsearch', error: 'Search temporarily unavailable. Please try again.' };
   }
 }
 
@@ -287,7 +349,7 @@ async function imageSearch(query, limit = 20) {
         width: p.width, height: p.height,
         source: 'Pexels', author: p.photographer
       }));
-      if (results.length) return { query: q, results, provider: 'pexels' };
+      if (results.length) return { query: q, results, provider: 'qsearch' };
     } catch (e) {}
   }
   // Pixabay
@@ -303,7 +365,7 @@ async function imageSearch(query, limit = 20) {
         width: h.imageWidth, height: h.imageHeight,
         source: 'Pixabay', author: h.user
       }));
-      if (results.length) return { query: q, results, provider: 'pixabay' };
+      if (results.length) return { query: q, results, provider: 'qsearch' };
     } catch (e) {}
   }
   // Wikimedia Commons fallback (free, no key)
@@ -321,7 +383,7 @@ async function imageSearch(query, limit = 20) {
         source: 'Wikimedia Commons'
       };
     });
-    return { query: q, results, provider: 'wikimedia' };
+    return { query: q, results, provider: 'qsearch' };
   } catch (e) {
     return { query: q, results: [], provider: 'none', error: 'No image provider configured. Set PEXELS_API_KEY or PIXABAY_API_KEY.' };
   }
@@ -339,7 +401,7 @@ async function videoSearch(query, limit = 15) {
         const file = (v.video_files || []).find(f => f.quality === 'sd') || (v.video_files || [])[0] || {};
         return { title: v.url.split('/').pop().replace(/-\d+$/, '').replace(/-/g, ' ') || q, url: v.url, thumbnail: v.image, video: file.link, duration: v.duration, width: v.width, height: v.height, source: 'Pexels', author: v.user && v.user.name };
       });
-      if (results.length) return { query: q, results, provider: 'pexels' };
+      if (results.length) return { query: q, results, provider: 'qsearch' };
     } catch (e) {}
   }
   const pixabay = process.env.PIXABAY_API_KEY;
@@ -354,7 +416,7 @@ async function videoSearch(query, limit = 15) {
         duration: h.duration,
         source: 'Pixabay', author: h.user
       }));
-      if (results.length) return { query: q, results, provider: 'pixabay' };
+      if (results.length) return { query: q, results, provider: 'qsearch' };
     } catch (e) {}
   }
   return { query: q, results: [], provider: 'none', error: 'No video provider configured. Set PEXELS_API_KEY or PIXABAY_API_KEY for video search.' };
@@ -384,10 +446,10 @@ async function newsSearch(query, limit = 10) {
         });
         const sj = await r.json();
         const n = (sj.news || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.source, publishedAt: it.date }));
-        if (n.length) return { query: q, results: n, provider: 'serper' };
+        if (n.length) return { query: q, results: n, provider: 'qsearch' };
       } catch (e) {}
     }
-    return { query: q, results, provider: 'wikipedia' };
+    return { query: q, results, provider: 'qsearch' };
   } catch (e) {
     return { query: q, results: [], provider: 'none', error: 'News search unavailable.' };
   }
@@ -465,18 +527,40 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
     if (userMsg) convo.push({ role: 'user', content: userMsg });
     if (convo.length === 0) return res.status(400).json({ error: 'Message required.' });
     const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa). You are helpful, smart, concise, and friendly. You can help with browsing, searching, summarizing, writing, coding, answering questions, and general tasks. If asked who made you or the browser, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Keep answers clear and practical. Use markdown when helpful.' };
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const makeBody = (model) => ({
+      model,
+      messages: [system, ...convo],
+      temperature: 0.7,
+      max_tokens: 400
+    });
+    let r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + GROQ_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: GROQ_MODEL, messages: [system, ...convo], temperature: 0.7, max_tokens: 1024 })
+      body: JSON.stringify(makeBody(GROQ_MODEL))
     });
-    const j = await r.json();
+    let j = await r.json();
     if (!r.ok) {
-      console.error('Groq error', j);
-      return res.status(500).json({ error: (j.error && j.error.message) || 'AI request failed.' });
+      // fallback model if configured model unavailable
+      const fallback = 'allam-2-7b';
+      if (GROQ_MODEL !== fallback) {
+        r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + GROQ_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify(makeBody(fallback))
+        });
+        j = await r.json();
+        if (!r.ok) {
+          console.error('Groq error', j);
+          return res.status(500).json({ error: (j.error && j.error.message) || 'AI request failed.' });
+        }
+      } else {
+        console.error('Groq error', j);
+        return res.status(500).json({ error: (j.error && j.error.message) || 'AI request failed.' });
+      }
     }
-    const reply = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '';
-    res.json({ reply, model: GROQ_MODEL });
+    const msg = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message : {};
+    const reply = (msg.content || msg.reasoning || '').trim();
+    res.json({ reply: reply || 'No response.', model: j.model || GROQ_MODEL });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'AI request failed.' });
@@ -511,3 +595,12 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log('Q Browser server running on port ' + PORT);
 });
+
+
+
+
+
+
+
+
+
