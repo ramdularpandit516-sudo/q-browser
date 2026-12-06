@@ -213,12 +213,15 @@ function decodeHtml(s){ return String(s||'').replace(/<[^>]+>/g,'').replace(/&am
 
 function isAdUrl(u){ return /duckduckgo\.com\/y\.js|bing\.com\/aclick|ad_domain=|ad_provider=/.test(u||''); }
 async function ddgHtmlSearch(q, limit) {
-  const r = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
+  const r = await fetch('https://html.duckduckgo.com/html/', {
+    method: 'POST',
     timeout: 12000,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml'
-    }
+      'Accept': 'text/html,application/xhtml+xml',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: 'q=' + encodeURIComponent(q) + '&b='
   });
   const html = await r.text();
   const results = [];
@@ -595,6 +598,7 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log('Q Browser server running on port ' + PORT);
 });
+
 
 
 
