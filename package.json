@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --check server.js && node --check lib/search.js && node --check lib/tools.js && node --check lib/db.js && node --check public/app.js"
+    "test": "node --check server.js && node --check lib/search.js && node --check lib/tools.js && node --check lib/proxy.js && node --check lib/db.js && node --check public/app.js",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "engines": {
     "node": ">=18"
