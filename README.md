@@ -36,7 +36,7 @@ A fast, secure, independent personal browser + search engine web app by **Purav 
   ho to plain chat fallback
 - **Developer Search API** (`/api/v1/*`) with API keys
   - **1000 requests/day** per user API key
-  - **Owner key `quantrexa-purav-8292`** = unlimited requests
+  - **Owner key (owner key Render env me secret hai)** = unlimited requests
 - **User accounts** (register/login) + API key dashboard
 - **Q Shield privacy mode** toggle (visual privacy indicator; for full network VPN use a trusted system VPN alongside)
 - **Safe search**, bookmarks, local history, fullscreen, keyboard shortcuts
@@ -94,7 +94,7 @@ See `.env.example`. Important ones:
 
 - `GROQ_API_KEY` — Groq API key for Q Agent (required for AI)
 - `JWT_SECRET` — long random secret for auth tokens
-- `OWNER_API_KEY` — owner unlimited key (default: `quantrexa-purav-8292`)
+- `OWNER_API_KEY` — owner unlimited key (default: (owner key Render env me secret hai))
 - Search and all 25 agent tools work **without any API key** (open sources
   above). Optional key boosters only if you ever want them:
   `GOOGLE_CSE_KEY`+`GOOGLE_CSE_ID`, `SERPER_API_KEY`, `BRAVE_SEARCH_API_KEY`,

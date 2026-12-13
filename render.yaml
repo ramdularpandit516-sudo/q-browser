@@ -16,7 +16,7 @@
       - key: GROQ_MODEL
         value: qwen/qwen3.8-27b
       - key: OWNER_API_KEY
-        value: quantrexa-purav-8292
+        generateValue: true
       - key: OWNER_EMAIL
         value: quantrexa.info@gamil.com
   # Q Browser's own independent metasearch (SearXNG) — no API key, aggregates

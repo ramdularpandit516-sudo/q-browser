@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "q-browser-desktop",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "Q Browser Desktop - independent browser by Purav Raj (Quantrexa)",
   "main": "main.js",
   "author": "Purav Raj <quantrexa.info@gamil.com>",
@@ -23,9 +23,17 @@
     "files": [
       "main.js",
       "preload.js",
-      "icon.png"
+      "icon.png",
+      "offline.html",
+      "icon.ico"
     ],
-    "win": { "target": ["nsis","portable"] },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.ico"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -35,4 +43,3 @@
     }
   }
 }
-

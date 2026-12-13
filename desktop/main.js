@@ -4,6 +4,19 @@ const path = require('path');
 const APP_URL = process.env.QBROWSER_URL || 'https://q-browser.onrender.com';
 let mainWindow;
 
+// Single instance: app dobara kholne par dusri window nahi, wahi focus hogi
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -26,6 +39,14 @@ function createWindow() {
   });
 
   mainWindow.loadURL(APP_URL);
+
+  // Internet band ho to offline page dikhao (blank window nahi)
+  mainWindow.webContents.on('did-fail-load', (e, code, desc, url, isMainFrame) => {
+    if (!isMainFrame) return;
+    if (url && url.startsWith(APP_URL)) {
+      mainWindow.loadFile(path.join(__dirname, 'offline.html')).catch(() => {});
+    }
+  });
 
   // Open external target=_blank in same window as new BrowserWindow? Better open in default browser only when explicitly external.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

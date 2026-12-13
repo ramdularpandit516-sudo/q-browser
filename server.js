@@ -14,7 +14,7 @@ const db = require('./lib/db');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'qbrowser-dev-secret-change-me';
-const OWNER_API_KEY = process.env.OWNER_API_KEY || 'quantrexa-purav-8292';
+const OWNER_API_KEY = process.env.OWNER_API_KEY || ''; // secret lives ONLY in Render env — never in code
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'quantrexa.info@gamil.com').toLowerCase();
 const DAILY_LIMIT = 1000;
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
@@ -78,7 +78,7 @@ function getTodayUsage(data, keyId) {
 async function apiKeyAuth(req, res, next) {
   const key = req.headers['x-api-key'] || req.query.api_key || (req.headers.authorization && req.headers.authorization.startsWith('Key ') ? req.headers.authorization.slice(4) : null);
   if (!key) return res.status(401).json({ error: 'Missing API key. Pass X-API-Key header.' });
-  if (key === OWNER_API_KEY) {
+  if (OWNER_API_KEY && key === OWNER_API_KEY) {
     req.api = { owner: true, unlimited: true, keyId: 'owner', key };
     return next();
   }
@@ -346,11 +346,11 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
 });
 
 // ---------- Meta / health ----------
-app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '2.0.0', time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '2.1.0', time: new Date().toISOString() }));
 app.get('/api/meta', (req, res) => {
   res.json({
     name: 'Q Browser',
-    version: '2.0.0',
+    version: '2.1.0',
     madeBy: 'Purav Raj',
     brand: 'Quantrexa',
     support: 'quantrexa.info@gamil.com',

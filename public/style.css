@@ -906,6 +906,26 @@ body { display: flex; }
 .changelog li { margin-bottom: 8px; }
 .side-version { font-size: 10.5px; color: var(--muted2); margin-top: 2px; letter-spacing: .03em; }
 
+/* v2.1.0: Google-style result cards, video player, private chip */
+.result-card { position: relative; }
+.result-crumb { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #9db7a8; margin-bottom: 5px; min-width: 0; }
+.result-crumb .crumb-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result-title { font-size: 19px; font-weight: 500; color: #8ab4ff; }
+.result-snippet { -webkit-line-clamp: 2; font-size: 13.5px; }
+.result-dateinline { color: #7080a0; }
+.result-meta-row { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 11px; color: var(--muted2); }
+.result-engine-tag { text-transform: lowercase; letter-spacing: .02em; }
+.cached-tag { background: rgba(124,92,255,.18); border: 1px solid rgba(124,92,255,.35); color: #c9b8ff; padding: 1px 7px; border-radius: 999px; font-weight: 700; }
+.result-dots { margin-left: auto; cursor: pointer; padding: 2px 9px; border-radius: 8px; font-size: 16px; line-height: 1.2; color: var(--muted2); }
+.result-dots:hover { background: rgba(255,255,255,.08); color: #fff; }
+.private-chip { font-size: 11px; font-weight: 800; color: #ffd479; background: rgba(255,190,60,.14); border: 1px solid rgba(255,190,60,.45); padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+.private-chip[hidden] { display: none; }
+.video-modal { max-width: 920px; width: 94vw; }
+.video-frame-wrap { position: relative; padding-top: 56.25%; background: #000; border-radius: 12px; overflow: hidden; }
+.video-frame-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-fallback { text-align: center; padding: 14px 6px 4px; color: var(--muted); font-size: 13.5px; }
+.video-fallback[hidden] { display: none; }
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }

@@ -24,7 +24,7 @@
     defaultZoom: '100',
     agentLang: 'auto'
   };
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.1.0';
   const state = {
     view: 'home',
     searchType: 'web',
@@ -130,6 +130,8 @@
     state.searchType = state.settings.defaultSearch || 'web';
     syncSearchTabs();
     updateProxyBtn();
+    const pc = $('privateChip');
+    if (pc) pc.hidden = !state.settings.privateMode;
   }
   function syncSettingsUI() {
     $('settingDefaultSearch').value = state.settings.defaultSearch || 'web';
@@ -145,6 +147,7 @@
     setChk('settingWebrtc', state.settings.webrtcBlock !== false);
     setChk('settingThumbProxy', state.settings.thumbProxy !== false);
     setChk('settingRestoreTabs', state.settings.restoreTabs !== false);
+    setChk('settingPrivate', state.settings.privateMode === true);
     setVal('settingAccent', state.settings.accent || 'violet');
     setVal('settingFontSize', state.settings.fontSize || 'normal');
     setVal('settingZoom', String(state.settings.defaultZoom || '100'));
@@ -171,7 +174,7 @@
 
   // ---------- History & Bookmarks ----------
   function addHistory(entry) {
-    if (!state.settings.saveHistory) return;
+    if (state.settings.privateMode || !state.settings.saveHistory) return;
     const item = { id: uid(), title: entry.title || entry.url || entry.query || 'Untitled', url: entry.url || '', query: entry.query || '', type: entry.type || 'web', at: new Date().toISOString() };
     // de-dupe recent same url/query
     state.history = state.history.filter(h => !(h.url && item.url && h.url === item.url) && !(h.query && item.query && h.query === item.query && h.type === item.type));
@@ -267,8 +270,14 @@
   let readerUrl = '';
   let zoomPct = 100;
 
+  function proxyOffHosts() { try { return JSON.parse(localStorage.getItem('qb_proxy_off_hosts') || '[]'); } catch (e) { return []; } }
+  function saveProxyOffHosts(list) { try { localStorage.setItem('qb_proxy_off_hosts', JSON.stringify(list.slice(-50))); } catch (e) {} }
+  function proxyEffectiveFor(u) {
+    if (!state.settings.vpn) return false;
+    try { return !proxyOffHosts().includes(new URL(u).hostname); } catch (e) { return !!state.settings.vpn; }
+  }
   function proxyWrap(u) {
-    if (!state.settings.vpn) return u;
+    if (!proxyEffectiveFor(u)) return u;
     return '/api/proxy?url=' + encodeURIComponent(u) + (state.settings.webrtcBlock === false ? '' : '&rtc=0');
   }
   function frameSrc(u) { return u === 'about:blank' ? 'about:blank' : proxyWrap(u); }
@@ -298,6 +307,7 @@
       const t = webTabs.get(id);
       if (!t) return;
       try {
+        const prevUrl = t.url;
         const cw = iframe.contentWindow;
         if (cw && cw.location && cw.location.href) {
           const href = cw.location.href;
@@ -306,6 +316,7 @@
           } else if (href !== 'about:blank') t.url = href;
         }
         if (cw && cw.document && cw.document.title) t.title = cw.document.title;
+        if (t.url !== prevUrl && t.url !== 'about:blank') addHistory({ title: t.title || t.url, url: t.url, type: 'page' });
       } catch (e) { /* cross-origin direct page: keep last known url/title */ }
       renderTabs();
       if (activeTabId === id) syncTabChrome();
@@ -360,7 +371,7 @@
   }
   function persistTabs() {
     try {
-      if (!state.settings.restoreTabs) { localStorage.removeItem('qb_tabs'); return; }
+      if (!state.settings.restoreTabs || state.settings.privateMode) { try { localStorage.removeItem('qb_tabs'); } catch (e) {} return; }
       localStorage.setItem('qb_tabs', JSON.stringify({ tabs: [...webTabs.values()].map(t => ({ url: t.url, title: t.title })), activeId }));
     } catch (e) {}
   }
@@ -427,16 +438,32 @@
 
   function updateProxyBtn() {
     const btn = document.getElementById('webProxyToggle');
-    if (!btn) return;
-    const on = !!state.settings.vpn;
-    btn.classList.toggle('on', on);
-    btn.textContent = on ? '🛡️ Proxy ON' : '🛡️ Proxy OFF';
+    const t = activeTab();
+    const eff = (t && t.url && t.url !== 'about:blank') ? proxyEffectiveFor(t.url) : !!state.settings.vpn;
+    if (btn) {
+      btn.classList.toggle('on', eff);
+      btn.textContent = eff ? '🛡️ Proxy ON' : '🛡️ Proxy OFF';
+    }
+    const noticeText = document.getElementById('webviewNoticeText');
+    if (noticeText) noticeText.textContent = eff
+      ? '🛡️ Proxy ON hai to page Q server se load hota hai — real IP websites ko nahi jati aur saare links Q Browser ke andar hi khulte hain (Chrome me nahi). Kuch sites par page khaali lage to upar Proxy band karke ya 📖 Reader try karo.'
+      : '⚠️ Proxy OFF hai — websites ko tumhari real IP dikhegi. Upar 🛡️ Proxy dabao ON karne ke liye.';
   }
   document.getElementById('webProxyToggle').addEventListener('click', () => {
     state.settings.vpn = !state.settings.vpn;
     saveSettings(); syncSettingsUI();
+    const t = activeTab();
+    if (t && t.url && t.url !== 'about:blank') {
+      try {
+        const h = new URL(t.url).hostname;
+        let list = proxyOffHosts();
+        if (state.settings.vpn) list = list.filter(x => x !== h);
+        else if (h && !list.includes(h)) list.push(h);
+        saveProxyOffHosts(list);
+      } catch (e) {}
+    }
     reloadActiveTab();
-    showToast(state.settings.vpn ? '🛡️ Q Proxy ON — websites ko real IP nahi jayegi' : 'Q Proxy OFF — direct connection');
+    showToast(state.settings.vpn ? '🛡️ Q Proxy ON — websites ko real IP nahi jayegi' : 'Q Proxy OFF — direct connection (ye site yaad rahegi)');
   });
 
   // zoom
@@ -541,8 +568,19 @@
   ['resultsList', 'imageGrid', 'videoGrid', 'newsList'].forEach(id => {
     const el = $(id);
     if (el) el.addEventListener('click', (e) => {
+      const dots = e.target.closest('[data-dots-url]');
+      if (dots) {
+        e.preventDefault(); e.stopPropagation();
+        const rect = dots.getBoundingClientRect();
+        showCtxMenu(rect.right - 200, rect.bottom + 6, dots.dataset.dotsUrl);
+        return;
+      }
       const a = e.target.closest('[data-open-url]');
-      if (a) { e.preventDefault(); openUrl(a.dataset.openUrl); }
+      if (a) {
+        e.preventDefault();
+        if (a.dataset.videoUrl) openVideoPlayer(a.dataset.videoUrl, a.dataset.title || a.dataset.videoUrl);
+        else openUrl(a.dataset.openUrl);
+      }
     });
   });
 
@@ -586,10 +624,10 @@
       const data = await r.json();
       const results = data.results || [];
       if (!results.length && st.shown === 0) { updateLoadMore(type, data, 0); return; }
-      if (type === 'web') appendWebResults(results);
+      if (type === 'web') appendWebResults(results, data.cached);
       else if (type === 'images') appendImageCards(results, state.lastQuery);
       else if (type === 'videos') appendVideoCards(results, state.lastQuery);
-      else if (type === 'news') appendNewsCards(results);
+      else if (type === 'news') appendNewsCards(results, data.cached);
       updateLoadMore(type, data, st.shown + results.length);
     } catch (e) {
       if (btn) { btn.disabled = false; btn.textContent = 'Dobara try karo'; }
@@ -707,27 +745,58 @@
     return html;
   }
 
-  function webCardHtml(r) {
+  function crumbFor(u, r) {
+    if (r && r.kind === 'news') return esc(r.source || u);
+    try {
+      const x = new URL(u);
+      const host = x.hostname.replace(/^www\./, '');
+      const segs = x.pathname.split('/').filter(Boolean).slice(0, 3).map(s2 => { try { return decodeURIComponent(s2); } catch (e) { return s2; } }).map(s2 => s2.length > 26 ? s2.slice(0, 26) + '…' : s2);
+      return esc(host + (segs.length ? ' › ' + segs.join(' › ') : ''));
+    } catch (e) { return esc(domainFromUrl(u)); }
+  }
+  function fmtDateShort(iso) { try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return ''; } }
+  function favLetter(name) {
+    const t = String(name || '?').trim();
+    return '<span class="fav-wrap"><span class="fav-letter">' + esc(t.charAt(0).toUpperCase() || '?') + '</span></span>';
+  }
+  function detectEmbed(u) {
+    try {
+      const x = new URL(u);
+      const host = x.hostname.replace(/^www\./, '');
+      if (host === 'youtube.com' || host === 'm.youtube.com') {
+        const id = x.searchParams.get('v') || ((x.pathname.match(/\/(?:shorts|embed|live)\/([\w-]{6,})/) || [])[1]);
+        if (id) return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+      }
+      if (host === 'youtu.be') { const id = x.pathname.slice(1).split('/')[0]; if (id) return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0'; }
+      if (host === 'dailymotion.com') { const m = x.pathname.match(/\/video\/([\w]+)/); if (m) return 'https://www.dailymotion.com/embed/video/' + m[1] + '?autoplay=1'; }
+      if (host === 'dai.ly') return 'https://www.dailymotion.com/embed/video/' + x.pathname.slice(1) + '?autoplay=1';
+      if (host === 'vimeo.com') { const m = x.pathname.match(/\/(\d+)/); if (m) return 'https://player.vimeo.com/video/' + m[1] + '?autoplay=1'; }
+    } catch (e) {}
+    return null;
+  }
+  function webCardHtml(r, cached) {
     const u = r.url || '#';
-    const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>'
-      : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
-    const date = r.publishedAt ? '<span class="result-date">' + esc(new Date(r.publishedAt).toLocaleDateString()) + '</span>' : '';
+    const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>' : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
     const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(thumbUrl(r.thumbnail)) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+    const isNewsKind = r.kind === 'news';
+    const fav = isNewsKind ? favLetter(r.source || u) : favHtml(u);
+    const datePrefix = r.publishedAt ? '<span class="result-dateinline">' + esc(fmtDateShort(r.publishedAt)) + ' · </span>' : '';
+    const vidAttr = detectEmbed(u) ? ' data-video-url="' + esc(u) + '"' : '';
     return `
-      <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}">
-        <div class="result-source">${favHtml(u)}<span>${esc(r.source || domainFromUrl(u))}</span>${badge}${date}</div>
+      <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}"${vidAttr}>
+        <div class="result-crumb">${fav}<span class="crumb-text">${crumbFor(u, r)}</span>${badge}</div>
         <div class="result-body">
           <div class="result-text">
             <div class="result-title">${esc(r.title || u)}</div>
-            <p class="result-snippet">${esc(r.snippet || '')}</p>
-            <div class="result-url">${esc(u)}</div>
+            <p class="result-snippet">${datePrefix}${esc(r.snippet || '')}</p>
           </div>
           ${thumb}
         </div>
+        <div class="result-meta-row"><span class="result-engine-tag">${esc(r.engine || r.source || '')}</span>${cached ? '<span class="cached-tag">cached</span>' : ''}<span class="result-dots" data-dots-url="${esc(u)}" data-dots-title="${esc(r.title || u)}" title="Options">⋮</span></div>
       </a>`;
   }
-  function appendWebResults(results) {
-    if (results.length) resultsList.insertAdjacentHTML('beforeend', results.map(webCardHtml).join(''));
+  function appendWebResults(results, cached) {
+    if (results.length) resultsList.insertAdjacentHTML('beforeend', results.map(r => webCardHtml(r, cached)).join(''));
   }
   function renderWebResults(results, data) {
     resultsMeta.textContent = fmtSearchMeta(results.length, data, 'results');
@@ -736,7 +805,7 @@
       updateLoadMore('web', data, 0);
       return;
     }
-    resultsList.innerHTML = results.map(webCardHtml).join('');
+    resultsList.innerHTML = results.map(r => webCardHtml(r, data.cached)).join('');
     const ec2 = $('engineChips'); if (ec2) ec2.hidden = state.settings.engineChips === false;
     updateLoadMore('web', data, results.length);
   }
@@ -871,8 +940,9 @@
   $('imageSearchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('imageSearchBtn').click(); }});
 
   function videoCardHtml(v, q) {
+    const vidAttr = detectEmbed(v.url) ? ' data-video-url="' + esc(v.url) + '"' : '';
     return `
-      <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}">
+      <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}" data-title="${esc(v.title || q)}"${vidAttr}>
         <div class="video-thumb-wrap">
           ${v.thumbnail ? `<img class="video-thumb" src="${esc(thumbUrl(v.thumbnail))}" alt="${esc(v.title||q)}" loading="lazy" onerror="this.style.display='none'">` : ''}
           <div class="video-play"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></span></div>
@@ -880,7 +950,7 @@
         </div>
         <div class="video-info">
           <div class="video-title">${esc(v.title || q)}</div>
-          <div class="video-meta">${favHtml(v.url)}<span>${esc(v.source || '')}${v.author ? ' · ' + esc(v.author) : ''}</span></div>
+          <div class="video-meta">${favHtml(v.url)}<span>${esc(v.source || '')}${v.engine ? ' · ' + esc(v.engine) : ''}${v.author ? ' · ' + esc(v.author) : ''}</span></div>
         </div>
       </a>`;
   }
@@ -907,17 +977,25 @@
   $('videoSearchBtn').addEventListener('click', () => { const q = $('videoSearchInput').value.trim(); if(q){ state.lastQuery=q; addressInput.value=q; runVideoSearch(q); addHistory({title:q,query:q,type:'videos'});} });
   $('videoSearchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('videoSearchBtn').click(); }});
 
-  function newsCardHtml(n) {
+  function newsCardHtml(n, cached) {
+    const thumb = n.thumbnail ? '<img class="result-thumb" src="' + esc(thumbUrl(n.thumbnail)) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+    const datePrefix = n.publishedAt ? '<span class="result-dateinline">' + esc(fmtDateShort(n.publishedAt)) + ' · </span>' : '';
+    const vidAttr = detectEmbed(n.url) ? ' data-video-url="' + esc(n.url) + '"' : '';
     return `
-      <a class="result-card" href="${esc(n.url)}" data-open-url="${esc(n.url)}">
-        <div class="result-source">${favHtml(n.url)}<span>${esc(n.source || 'News')}</span>${n.publishedAt ? `<span style="margin-left:auto;color:#7080a0">${esc(new Date(n.publishedAt).toLocaleDateString())}</span>` : ''}</div>
-        <div class="result-title">${esc(n.title || '')}</div>
-        <p class="result-snippet">${esc(n.snippet || '')}</p>
-        <div class="result-url">${esc(n.url || '')}</div>
+      <a class="result-card" href="${esc(n.url)}" data-open-url="${esc(n.url)}"${vidAttr}>
+        <div class="result-crumb">${favLetter(n.source || 'News')}<span class="crumb-text">${esc(n.source || 'News')}</span></div>
+        <div class="result-body">
+          <div class="result-text">
+            <div class="result-title">${esc(n.title || '')}</div>
+            <p class="result-snippet">${datePrefix}${esc(n.snippet || '')}</p>
+          </div>
+          ${thumb}
+        </div>
+        <div class="result-meta-row"><span class="result-engine-tag">${esc(n.engine || 'Google News')}</span>${cached ? '<span class="cached-tag">cached</span>' : ''}<span class="result-dots" data-dots-url="${esc(n.url)}" data-dots-title="${esc(n.title || n.url)}" title="Options">⋮</span></div>
       </a>`;
   }
-  function appendNewsCards(results) {
-    if (results.length) $('newsList').insertAdjacentHTML('beforeend', results.map(newsCardHtml).join(''));
+  function appendNewsCards(results, cached) {
+    if (results.length) $('newsList').insertAdjacentHTML('beforeend', results.map(n => newsCardHtml(n, cached)).join(''));
   }
   async function runNewsSearch(q) {
     $('newsMeta').textContent = 'Searching news...';
@@ -928,7 +1006,7 @@
       const results = data.results || [];
       $('newsMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'stories') : (data.error || 'No news found');
       if (!results.length) { $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">📰</div><h3>No news found</h3><p>Try another query.</p></div>'; updateLoadMore('news', data, 0); return; }
-      $('newsList').innerHTML = results.map(newsCardHtml).join('');
+      $('newsList').innerHTML = results.map(n => newsCardHtml(n, data.cached)).join('');
       updateLoadMore('news', data, results.length);
     } catch (e) {
       $('newsMeta').textContent = '';
@@ -1177,7 +1255,7 @@
       if (r.status === 401) { state.token=''; state.user=null; localStorage.removeItem('qb_token'); localStorage.removeItem('qb_user'); setAuthUI(); return renderKeys(); }
       const data = await r.json();
       const keys = data.keys || [];
-      summary.innerHTML = '<span><strong>' + keys.length + '</strong> key(s) · <strong>' + (data.dailyLimit || 1000) + '</strong> requests/day per key · Owner key: <code>quantrexa-purav-8292</code> (unlimited)</span>';
+      summary.innerHTML = '<span><strong>' + keys.length + '</strong> key(s) · <strong>' + (data.dailyLimit || 1000) + '</strong> requests/day per key · Owner key server me secure hai (unlimited)</span>';
       if (!keys.length) {
         list.innerHTML = '<div class="empty-state small"><div class="empty-icon">🔑</div><h3>No API keys yet</h3><p>Create one to start using the Q Search API.</p></div>';
         return;
@@ -1300,15 +1378,19 @@
   const ctxMenu = $('ctxMenu');
   let ctxUrl = '';
   function hideCtx() { if (ctxMenu) ctxMenu.hidden = true; }
+  function showCtxMenu(x, y, url) {
+    if (!ctxMenu) return;
+    ctxUrl = url;
+    ctxMenu.innerHTML = '<button class="ctx-item" data-act="newtab">↗ Naye Q tab me kholo</button><button class="ctx-item" data-act="copy">📋 Link copy karo</button><button class="ctx-item" data-act="bookmark">⭐ Bookmark karo</button><button class="ctx-item" data-act="ai">🤖 AI se padho</button>';
+    ctxMenu.style.left = Math.max(8, Math.min(x, window.innerWidth - 220)) + 'px';
+    ctxMenu.style.top = Math.max(8, Math.min(y, window.innerHeight - 190)) + 'px';
+    ctxMenu.hidden = false;
+  }
   document.addEventListener('contextmenu', (e) => {
     const a = e.target.closest && e.target.closest('[data-open-url]');
     if (!a || !ctxMenu) return;
     e.preventDefault();
-    ctxUrl = a.dataset.openUrl;
-    ctxMenu.innerHTML = '<button class="ctx-item" data-act="newtab">↗ Naye Q tab me kholo</button><button class="ctx-item" data-act="copy">📋 Link copy karo</button><button class="ctx-item" data-act="bookmark">⭐ Bookmark karo</button><button class="ctx-item" data-act="ai">🤖 AI se padho</button>';
-    ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 220) + 'px';
-    ctxMenu.style.top = Math.min(e.clientY, window.innerHeight - 190) + 'px';
-    ctxMenu.hidden = false;
+    showCtxMenu(e.clientX, e.clientY, a.dataset.openUrl);
   });
   if (ctxMenu) ctxMenu.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
@@ -1368,6 +1450,7 @@
   bindToggleSetting('settingWebrtc', 'webrtcBlock', () => reloadActiveTab());
   bindToggleSetting('settingThumbProxy', 'thumbProxy');
   bindToggleSetting('settingRestoreTabs', 'restoreTabs', () => { if (!state.settings.restoreTabs) { try { localStorage.removeItem('qb_tabs'); } catch (e) {} } else persistTabs(); });
+  bindToggleSetting('settingPrivate', 'privateMode', () => { if (state.settings.privateMode) { try { localStorage.removeItem('qb_tabs'); } catch (e) {} showToast('🕵️ Private Mode ON — history/search save nahi hoga'); } });
   bindSelectSetting('settingResultsPerPage', 'resultsPerPage', (el) => { loadState.web.pageSize = parseInt(el.value, 10) || 30; });
   bindSelectSetting('settingAccent', 'accent');
   bindSelectSetting('settingFontSize', 'fontSize');
@@ -1392,6 +1475,34 @@
     const content = document.getElementById('content');
     if (content) content.scrollTop = 0;
   });
+
+  // ---------- In-app video player (YouTube/Dailymotion/Vimeo embeds) ----------
+  let currentVideoUrl = '';
+  function openVideoPlayer(url, title) {
+    const emb = detectEmbed(url);
+    if (!emb) { openUrl(url); return; }
+    currentVideoUrl = url;
+    const modal = $('videoModal');
+    const frame = $('videoPlayerFrame');
+    const fb = $('videoFallback');
+    const titleEl = $('videoTitle');
+    if (!modal || !frame) { openUrl(url); return; }
+    if (titleEl) titleEl.textContent = title || url;
+    if (fb) fb.hidden = true;
+    frame.src = emb;
+    modal.classList.add('show');
+  }
+  function closeVideoPlayer() {
+    const frame = $('videoPlayerFrame');
+    if (frame) frame.src = 'about:blank';
+    closeModalById('videoModal');
+  }
+  const videoCloseBtn = $('videoClose');
+  if (videoCloseBtn) videoCloseBtn.addEventListener('click', closeVideoPlayer);
+  const videoModalEl = $('videoModal');
+  if (videoModalEl) videoModalEl.addEventListener('click', (e) => { if (e.target === videoModalEl) closeVideoPlayer(); });
+  const videoOpenTabBtn = $('videoOpenTab');
+  if (videoOpenTabBtn) videoOpenTabBtn.addEventListener('click', () => { const u = currentVideoUrl; closeVideoPlayer(); if (u) openUrl(u); });
 
   // ---------- Misc ----------
   document.getElementById('btnRefresh').addEventListener('click', () => {
@@ -1430,7 +1541,7 @@
     }
     if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || '')) { e.preventDefault(); addressInput.focus(); addressInput.select(); }
     if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnFullscreen').click(); }
-    if (e.key === 'Escape') { hideSuggestions(); closeAuth(); toggleFindBar(false); hideCtx(); }
+    if (e.key === 'Escape') { hideSuggestions(); closeAuth(); toggleFindBar(false); hideCtx(); closeVideoPlayer(); }
   });
 
   // ---------- PWA ----------
@@ -1460,6 +1571,7 @@
   else init();
 
 })();
+
 
 
 
