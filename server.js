@@ -304,9 +304,11 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
         const results = await Promise.allSettled(jobs.map(async (j) => ({ name: j.name, result: await agentTools.executeTool(j.name, j.args) })));
         const blocks = [];
         results.forEach((r, i) => {
+          preUsed.push(jobs[i].name);
           if (r.status === 'fulfilled') {
-            preUsed.push(jobs[i].name);
-            blocks.push('[Tool result: ' + jobs[i].name + ' ' + JSON.stringify(jobs[i].args) + ']\n' + r.value);
+            blocks.push('[Tool result: ' + jobs[i].name + ' ' + JSON.stringify(jobs[i].args) + ']\n' + r.value.result);
+          } else {
+            blocks.push('[Tool ' + jobs[i].name + ' abhi fail ho gaya: ' + r.reason.message + ' — apne jawab me saaf batao ki live tool se data nahi mil paya, galat number guess mat karo.]');
           }
         });
         if (blocks.length) preContext = '\n\n[Server ne abhi ye tools chala kar asli data laya hai — apna jawab SIRF isi data se do, numbers/dates/prices/calculations khud guess mat karo]:\n\n' + blocks.join('\n\n');
