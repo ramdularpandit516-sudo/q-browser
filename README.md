@@ -105,6 +105,29 @@ See `.env.example`. Important ones:
 - `SEARCH_DEADLINE_MS` — fast-search parallel deadline (default 3500)
 - Core frontend files (`index.html`, `app.js`, `sw.js`) are served with
   `Cache-Control: no-cache` so installed PWAs always update immediately
+- **Chrome-like tabs inside Q Browser** — multiple web tabs with favicon
+  titles, `+` new tab, close, Ctrl+Tab cycle, optional session restore.
+  Nothing opens in the system Chrome: a global click interceptor +
+  `window.open` patch + proxy bridge route every link into Q tabs
+- **Q Proxy / Shield (VPN-style privacy)** — `/api/proxy` fetches pages
+  server-side and rewrites links/assets/CSS so browsing stays inside Q
+  and websites only see the server IP, never yours. Frame-busting headers
+  stripped, WebRTC leak block injected, storage shim for sandboxed pages,
+  `_blank`/popup links bridged back into Q tabs via postMessage. Shield
+  panel (sidebar pill) shows proxy IP/country/ISP live (`/api/ipinfo`).
+  Honest limit: this protects browsing *inside* Q Browser; other apps on
+  the device still need a system VPN
+- **Reader mode** — 📖 button extracts clean article text (`/api/read`),
+  with Hindi translate (MyMemory) and 🤖 AI summary actions
+- **Find in page** (Ctrl+F), **zoom** controls, **custom context menu**
+  (new Q tab / copy / bookmark / AI padho), **voice search** (mic),
+  home clock, shortcuts modal (Ctrl+L, Ctrl+K, Ctrl+F, `/`, Alt+←/→, F11)
+- **Fully independent frontend** — system fonts only (no Google Fonts),
+  favicons served by `/api/favicon` (no Google favicon service),
+  thumbnails via `/api/thumb` (image CDNs see server IP)
+- **18 settings**: results per page, AI overview on/off, engine chips,
+  proxy, WebRTC block, thumbnail proxy, tab restore, accent color,
+  font size, default zoom, agent language + history/popups/safe-search
 - DuckDuckGo (Lite + HTML + Videos v.js) and Bing (3 pages + in.bing.com)
   are queried with real session cookies, which behaves far more like a
   browser visit. Search page also has one-click "Asli engine par kholo"

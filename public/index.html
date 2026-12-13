@@ -10,9 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Q Browser — Fast. Private. Powerful.</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- System fonts only — no Google Fonts, zero external requests (fully independent) -->
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -114,6 +112,7 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
           </span>
           <input id="addressInput" type="text" placeholder="Search the web or type a URL..." autocomplete="off" spellcheck="false" />
+          <button class="icon-btn" id="btnVoiceAddr" title="Voice search">🎤</button>
           <button class="icon-btn go-btn" id="btnGo" title="Go">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
@@ -159,11 +158,13 @@
           </div>
           <h1 class="home-title">Q <span class="grad">Browser</span></h1>
           <p class="home-sub">Fast. Private. Independent. A browser that respects you.</p>
+          <div class="home-clock" id="homeClock"></div>
 
           <div class="home-search">
             <div class="home-search-bar">
               <svg class="hs-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input id="homeSearchInput" type="text" placeholder="Search the web or enter a URL..." autocomplete="off" />
+              <button class="icon-btn" id="btnVoiceHome" title="Voice search">🎤</button>
               <button class="hs-go" id="homeSearchBtn">Search</button>
             </div>
             <div class="search-tabs">
@@ -497,6 +498,31 @@ GET /api/v1/deep/:id
               </div>
               <label class="toggle"><input type="checkbox" id="settingSafeSearch" checked /><span class="toggle-slider"></span></label>
             </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Results per page</span>
+                <span class="setting-desc">Ek baar me kitne results dikhein. Baaki "Aur results dekho" se aayenge.</span>
+              </div>
+              <select id="settingResultsPerPage" class="select-input">
+                <option value="10">10</option>
+                <option value="30">30</option>
+                <option value="50">50</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">AI Overview (search ke upar)</span>
+                <span class="setting-desc">Har search par Q AI websites padhkar pehle summary dega, Google ki tarah.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingAiOverview" checked /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Engine buttons (DDG / Bing / Brave)</span>
+                <span class="setting-desc">"Asli engine par kholo" buttons results ke upar dikhao.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingEngineChips" checked /><span class="toggle-slider"></span></label>
+            </div>
           </div>
 
           <div class="settings-group">
@@ -510,10 +536,31 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Q Shield (Privacy Mode)</span>
-                <span class="setting-desc">Visual privacy indicator. For full network VPN, use a trusted system VPN alongside Q Browser.</span>
+                <span class="setting-name">🛡️ Q Proxy / Shield (VPN jaisi suraksha)</span>
+                <span class="setting-desc">Pages Q server se load honge — websites ko tumhari real IP nahi dikhegi, aur saare links Q Browser ke andar hi khulenge. Sidebar me Q Shield dabakar apni proxy IP dekho.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingVpn" /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">WebRTC IP-leak block</span>
+                <span class="setting-desc">Proxy pages me WebRTC band rahega, taaki real IP leak na ho.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingWebrtc" checked /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Thumbnail proxy</span>
+                <span class="setting-desc">Image/video thumbnails bhi Q server se aayenge — image sites ko IP nahi jayegi.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingThumbProxy" checked /><span class="toggle-slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Tabs restore karo</span>
+                <span class="setting-desc">Browser band karke kholne par pehle wale tabs wapas khul jayein.</span>
+              </div>
+              <label class="toggle"><input type="checkbox" id="settingRestoreTabs" checked /><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-row">
               <div class="setting-label">
@@ -528,6 +575,76 @@ GET /api/v1/deep/:id
                 <span class="setting-desc">Remove history, bookmarks, and settings from this device.</span>
               </div>
               <button class="btn-ghost danger" id="btnClearLocal">Clear data</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">Appearance</h3>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Accent color</span>
+                <span class="setting-desc">Buttons aur highlights ka rang.</span>
+              </div>
+              <select id="settingAccent" class="select-input">
+                <option value="violet">Violet</option>
+                <option value="teal">Teal</option>
+                <option value="orange">Orange</option>
+                <option value="pink">Pink</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Font size</span>
+                <span class="setting-desc">Poore browser ke text ka size.</span>
+              </div>
+              <select id="settingFontSize" class="select-input">
+                <option value="compact">Compact</option>
+                <option value="normal">Normal</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Default page zoom</span>
+                <span class="setting-desc">Web pages kitne bade chhote khulein.</span>
+              </div>
+              <select id="settingZoom" class="select-input">
+                <option value="80">80%</option>
+                <option value="90">90%</option>
+                <option value="100">100%</option>
+                <option value="110">110%</option>
+                <option value="125">125%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">Q Agent</h3>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Agent ki bhasha</span>
+                <span class="setting-desc">Q Agent kis bhasha me jawab de. Auto = tumhari bhasha follow karega.</span>
+              </div>
+              <select id="settingAgentLang" class="select-input">
+                <option value="auto">Auto (tumhari bhasha)</option>
+                <option value="hinglish">Hinglish</option>
+                <option value="hindi">Hindi</option>
+                <option value="english">English</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Keyboard shortcuts</span>
+                <span class="setting-desc">Saare shortcut keys ki list dekho.</span>
+              </div>
+              <button class="btn-ghost" id="btnShortcuts">Shortcuts dekho</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span class="setting-name">Meri IP / Shield check</span>
+                <span class="setting-desc">Proxy IP, desh/shahar aur protection status dekho.</span>
+              </div>
+              <button class="btn-ghost" id="btnShieldCheck">🛡️ IP check karo</button>
             </div>
           </div>
 
@@ -553,22 +670,57 @@ GET /api/v1/deep/:id
         </div>
       </section>
 
-      <!-- WEB VIEW (iframe) -->
+      <!-- WEB VIEW (tabs, proxy, reader) -->
       <section class="view" id="view-web">
         <div class="webview-wrap">
           <div class="webview-toolbar">
             <div class="webview-url" id="webviewUrl">about:blank</div>
             <div class="webview-actions">
-              <button class="btn-ghost small" id="webOpenNew">Open in new tab</button>
+              <button class="btn-ghost small" id="webProxyToggle" title="Q Proxy on/off — websites ko sirf server IP dikhegi">🛡️ Proxy</button>
+              <button class="btn-ghost small" id="webReaderBtn" title="Reader mode — page ka saaf text">📖 Reader</button>
+              <button class="btn-ghost small" id="webAiBtn" title="Q Agent se is page ko padhao">🤖 AI Padho</button>
+              <button class="btn-ghost small" id="webFindBtn" title="Find in page (Ctrl+F)">🔍</button>
+              <button class="btn-ghost small" id="webZoomOut" title="Zoom out">−</button>
+              <button class="btn-ghost small" id="webZoomLabel" title="Zoom reset (100%)">100%</button>
+              <button class="btn-ghost small" id="webZoomIn" title="Zoom in">+</button>
+              <button class="btn-ghost small" id="webOpenNew" title="Naya Q tab kholo">New Tab +</button>
               <button class="btn-ghost small" id="webFullscreen">Full screen</button>
-              <button class="btn-ghost small" id="webClose">Close</button>
+              <button class="btn-ghost small" id="webClose">Close Tab</button>
             </div>
           </div>
+          <div class="web-tabs" id="webTabsBar"></div>
+          <div class="find-bar" id="findBar" hidden>
+            <input id="findInput" type="text" placeholder="Page me dhoondho..." />
+            <button class="btn-ghost small" id="findPrev" title="Pichhla">↑</button>
+            <button class="btn-ghost small" id="findNext" title="Agla">↓</button>
+            <button class="btn-ghost small" id="findClose" title="Band karo">✕</button>
+          </div>
           <div class="webview-notice" id="webviewNotice">
-            <span>Some websites block embedding in web mode. For full compatibility (all websites, no Chrome history), download the Q Browser Desktop app. You can also use "Open in new tab".</span>
+            <span>🛡️ Proxy ON hai to page Q server se load hota hai — real IP websites ko nahi jati aur saare links Q Browser ke andar hi khulte hain (Chrome me nahi). Kuch sites par page khaali lage to upar Proxy band karke ya 📖 Reader try karo.</span>
             <button class="notice-dismiss" id="dismissNotice">×</button>
           </div>
-          <iframe id="webFrame" class="web-frame" src="about:blank" title="Web view" allow="fullscreen; autoplay; clipboard-read; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-top-navigation-by-user-activation"></iframe>
+          <div class="web-frames" id="webFrames"></div>
+          <div class="reader-view" id="readerView" hidden>
+            <div class="reader-toolbar">
+              <button class="btn-ghost small" id="readerBack">← Wapas page par</button>
+              <button class="btn-ghost small" id="readerTranslate">🌐 Hindi me translate</button>
+              <button class="btn-ghost small" id="readerAi">🤖 AI summary</button>
+              <span class="reader-status" id="readerStatus"></span>
+            </div>
+            <article class="reader-body" id="readerBody"></article>
+          </div>
+          <div class="newtab-home" id="newTabHome" hidden>
+            <h3>Quick open karo</h3>
+            <div class="newtab-tiles">
+              <a class="qlink" data-url="https://www.youtube.com"><span>YouTube</span></a>
+              <a class="qlink" data-url="https://duckduckgo.com"><span>🦆 DuckDuckGo</span></a>
+              <a class="qlink" data-url="https://www.bing.com"><span>🔷 Bing (Edge)</span></a>
+              <a class="qlink" data-url="https://github.com"><span>GitHub</span></a>
+              <a class="qlink" data-url="https://www.wikipedia.org"><span>Wikipedia</span></a>
+              <a class="qlink" data-url="https://mail.google.com"><span>Gmail</span></a>
+              <a class="qlink" data-url="https://news.ycombinator.com"><span>Hacker News</span></a>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -624,6 +776,57 @@ GET /api/v1/deep/:id
       </div>
     </div>
   </div>
+
+  <!-- Q Shield / IP modal -->
+  <div class="modal-overlay" id="shieldModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🛡️ Q Shield — IP Protection</h3>
+        <button class="icon-btn" data-close-modal="shieldModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shield-rows" id="shieldRows"><p class="muted">IP info load ho rahi hai…</p></div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <span class="setting-name">Q Proxy (VPN jaisi suraksha)</span>
+            <span class="setting-desc">ON = websites ko sirf Q server ki IP dikhegi, tumhari real IP nahi.</span>
+          </div>
+          <label class="toggle"><input type="checkbox" id="shieldProxyToggle" /><span class="toggle-slider"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <span class="setting-name">WebRTC IP-leak block</span>
+            <span class="setting-desc">Proxy pages me WebRTC band — real IP leak nahi hoga.</span>
+          </div>
+          <label class="toggle"><input type="checkbox" id="shieldRtcToggle" checked /><span class="toggle-slider"></span></label>
+        </div>
+        <p class="form-note">Ye protection Q Browser ke andar ki browsing ke liye hai. Poore laptop ke dusre apps ke liye system VPN alag se lagega.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard shortcuts modal -->
+  <div class="modal-overlay" id="shortcutsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⌨️ Keyboard Shortcuts</h3>
+        <button class="icon-btn" data-close-modal="shortcutsModal">✕</button>
+      </div>
+      <div class="modal-body shortcuts-body">
+        <p><kbd>Ctrl/⌘ + L</kbd> — Address bar par jao</p>
+        <p><kbd>/</kbd> — Address bar focus (typing nahi ho to)</p>
+        <p><kbd>Ctrl/⌘ + K</kbd> — Q Agent kholo</p>
+        <p><kbd>Ctrl/⌘ + F</kbd> — Page me dhoondho (web view / reader)</p>
+        <p><kbd>Ctrl/⌘ + R</kbd> — Refresh (page ya search)</p>
+        <p><kbd>Alt + ← / →</kbd> — Back / Forward</p>
+        <p><kbd>Ctrl + Tab</kbd> — Agla tab (web view me)</p>
+        <p><kbd>F11</kbd> — Full screen</p>
+        <p><kbd>Esc</kbd> — Suggestions / find band karo</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctx-menu" id="ctxMenu" hidden></div>
 
   <div class="toast" id="toast"></div>
 

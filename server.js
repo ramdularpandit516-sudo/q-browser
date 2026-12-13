@@ -29,6 +29,13 @@ app.use(helmet({
 }));
 app.use(compression());
 app.use(cors());
+// Q Proxy (raw-body pass-through must register before body parsers)
+const proxyLib = require('./lib/proxy');
+const proxyLimiter = rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false });
+app.all('/api/proxy', proxyLimiter, (req, res) => proxyLib.handleProxy(req, res).catch((e) => {
+  console.error('proxy error', e.message);
+  if (!res.headersSent) res.status(502).type('text/html').send('<!doctype html><meta charset=utf-8><title>Q Proxy</title><body style="font-family:sans-serif;background:#0a0f1e;color:#dbe7ff;padding:40px"><h2>Q Proxy: page load nahi ho paya</h2><p>' + String(e.message || 'network error') + '</p><p>Proxy band karke (Q Shield) dobara try karo.</p></body>');
+}));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -291,6 +298,8 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
     }
 
     const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa), with 25 powerful tools (web/image/video/news search, read_url, deep_research, wikipedia, github, gitlab, hackernews, stackoverflow, books, papers, internet archive, tv shows, music/podcasts, weather, stock_quote, crypto_price, translate, rss_reader, url_info, calculator, current_datetime, search_suggestions). Rules: for any current fact, price, weather, news or calculation, CALL the matching tool first — never guess numbers, dates or prices. For simple greetings/chat, answer directly without tools. If a web page is provided below, base your answer on it and cite it. Answer in the same language as the user (Hinglish/Hindi mix is fine). Be helpful, smart, concise. If asked who made you, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Use markdown when helpful.' };
+    const langMap = { hinglish: 'Preferred reply language: Hinglish (Hindi written in Roman script mixed with simple English, like the user).', hindi: 'Preferred reply language: Hindi in Devanagari script.', english: 'Preferred reply language: simple English.' };
+    if (langMap[req.body.agentLang]) system.content += ' ' + langMap[req.body.agentLang];
     const fullConvo = [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext }];
     // Deterministic pre-fetch: server detects the intent (weather/stocks/
     // crypto/maths/time/news/factual question) and runs the right tool(s)
@@ -356,6 +365,122 @@ app.get('/api/meta', (req, res) => {
       deepResearch: 'POST /api/v1/deep {q} then poll /api/v1/deep/:id'
     }
   });
+});
+
+// ---------- Favicon proxy (0 third-party favicon services; sites see server IP) ----------
+const favCache = new Map();
+app.get('/api/favicon', async (req, res) => {
+  const domain = String(req.query.domain || '').toLowerCase().trim();
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/.test(domain) || domain.includes('..')) {
+    return res.status(400).type('text/plain').send('invalid domain');
+  }
+  const hit = favCache.get(domain);
+  if (hit && (Date.now() - hit.at) < 7 * 24 * 3600 * 1000) {
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    return res.type(hit.ctype).send(hit.buf);
+  }
+  const tryFetch = async (url) => {
+    const r = await fetch(url, { timeout: 4000, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return { buf: await r.buffer(), ctype: String(r.headers.get('content-type') || 'image/x-icon').split(';')[0] };
+  };
+  try {
+    let out = null;
+    try { out = await tryFetch('https://' + domain + '/favicon.ico'); }
+    catch (e) {
+      try { out = await tryFetch('http://' + domain + '/favicon.ico'); }
+      catch (e2) {
+        // parse homepage <link rel=icon>
+        const homeRes = await fetch('https://' + domain + '/', { timeout: 5000, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' } });
+        if (homeRes.ok) {
+          const html = (await homeRes.text()).slice(0, 400000);
+          const m = html.match(/<link[^>]+rel=["'][^"']*(?:shortcut )?icon["'][^>]+href=["']([^"']+)["']/i) || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*icon["']/i);
+          if (m) out = await tryFetch(new URL(m[1], 'https://' + domain + '/').href);
+        }
+      }
+    }
+    if (!out || !out.buf || !out.buf.length) throw new Error('no favicon');
+    if (favCache.size > 400) favCache.clear();
+    favCache.set(domain, { at: Date.now(), buf: out.buf, ctype: out.ctype });
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    return res.type(out.ctype).send(out.buf);
+  } catch (e) {
+    return res.status(404).type('text/plain').send('no favicon');
+  }
+});
+
+// ---------- Thumbnail proxy (image CDNs see server IP, not the user's) ----------
+const thumbCache = new Map();
+const thumbLimiter = rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false });
+app.get('/api/thumb', thumbLimiter, async (req, res) => {
+  const url = String(req.query.url || '');
+  if (!searchEngine.isSafePublicUrl(url)) return res.status(400).type('text/plain').send('invalid url');
+  const hit = thumbCache.get(url);
+  if (hit && (Date.now() - hit.at) < 3600 * 1000) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.type(hit.ctype).send(hit.buf);
+  }
+  try {
+    const r = await fetch(url, { timeout: 9000, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const ctype = String(r.headers.get('content-type') || '').split(';')[0];
+    if (!/^image\//.test(ctype)) return res.status(400).type('text/plain').send('not an image');
+    const buf = await r.buffer();
+    if (buf.length > 2 * 1024 * 1024) return res.status(413).type('text/plain').send('too large');
+    if (thumbCache.size > 200) thumbCache.clear();
+    thumbCache.set(url, { at: Date.now(), buf, ctype });
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.type(ctype).send(buf);
+  } catch (e) {
+    return res.status(502).type('text/plain').send('thumb fetch failed');
+  }
+});
+
+// ---------- Reader mode endpoint (clean article text for any page) ----------
+app.get('/api/read', publicSearchLimiter, async (req, res) => {
+  try {
+    const page = await searchEngine.readPageText(String(req.query.url || ''), 10000);
+    res.json({ title: page.title || '', description: page.description || '', url: page.url, text: String(page.text || '').slice(0, 30000) });
+  } catch (e) { res.status(400).json({ error: e.message || 'Page read nahi ho paya.' }); }
+});
+
+// ---------- Translate endpoint (reader mode; reuses the agent translate tool) ----------
+const translateLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false });
+app.post('/api/translate', translateLimiter, async (req, res) => {
+  try {
+    const { text, from, to } = req.body || {};
+    if (!text) return res.status(400).json({ error: 'text required' });
+    const out = await agentTools.executeTool('translate', { text: String(text).slice(0, 450), from: from || 'en', to: to || 'hi' });
+    const translated = String(out).split('\n').slice(1).join('\n').trim() || String(out);
+    res.json({ translated });
+  } catch (e) { res.status(502).json({ error: e.message || 'Translate failed.' }); }
+});
+
+// ---------- IP info (what websites see when Q Proxy/Shield is on) ----------
+let ipInfoCache = null;
+app.get('/api/ipinfo', publicSearchLimiter, async (req, res) => {
+  if (ipInfoCache && (Date.now() - ipInfoCache.at) < 30 * 60 * 1000) return res.json(ipInfoCache.data);
+  try {
+    const r1 = await fetch('https://api.ipify.org?format=json', { timeout: 6000 });
+    const j1 = await r1.json();
+    const ip = j1.ip;
+    if (!ip) throw new Error('no ip');
+    let geo = {};
+    try {
+      const r2 = await fetch('http://ip-api.com/json/' + encodeURIComponent(ip) + '?fields=status,country,regionName,city,isp,query', { timeout: 6000 });
+      geo = await r2.json();
+    } catch (e) { /* geo is best-effort */ }
+    const data = {
+      proxyIp: ip,
+      country: geo.country || '', region: geo.regionName || '', city: geo.city || '', isp: geo.isp || '',
+      protected: true,
+      note: 'Q Proxy ON hone par websites ko yahi server IP dikhegi. Tumhari real IP websites tak nahi jayegi (proxy wale pages par).'
+    };
+    ipInfoCache = { at: Date.now(), data };
+    return res.json(data);
+  } catch (e) {
+    return res.json({ proxyIp: null, country: '', region: '', city: '', isp: '', protected: true, note: 'Proxy server IP abhi check nahi ho payi, lekin browsing ab bhi server-side proxy se hi hogi jab Q Shield ON hai.' });
+  }
 });
 
 // ---------- SPA fallback ----------

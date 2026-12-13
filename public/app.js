@@ -7,19 +7,30 @@
   'use strict';
 
   // ---------- State ----------
+  const DEFAULT_SETTINGS = {
+    defaultSearch: 'web',
+    safeSearch: true,
+    saveHistory: true,
+    vpn: true,
+    blockPopups: true,
+    resultsPerPage: 30,
+    aiOverview: true,
+    engineChips: true,
+    webrtcBlock: true,
+    thumbProxy: true,
+    restoreTabs: true,
+    accent: 'violet',
+    fontSize: 'normal',
+    defaultZoom: '100',
+    agentLang: 'auto'
+  };
   const state = {
     view: 'home',
     searchType: 'web',
     lastQuery: '',
     suggestions: [],
     suggIndex: -1,
-    settings: loadJSON('qb_settings', {
-      defaultSearch: 'web',
-      safeSearch: true,
-      saveHistory: true,
-      vpn: false,
-      blockPopups: true
-    }),
+    settings: Object.assign({}, DEFAULT_SETTINGS, loadJSON('qb_settings', {})),
     history: loadJSON('qb_history', []),
     bookmarks: loadJSON('qb_bookmarks', []),
     user: loadJSON('qb_user', null),
@@ -34,11 +45,15 @@
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function domainFromUrl(u) { try { return new URL(u).hostname; } catch { return ''; } }
-  function faviconUrl(u) { const d = domainFromUrl(u); return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64` : ''; }
+  function faviconUrl(u) { const d = domainFromUrl(u); return d ? ('/api/favicon?domain=' + encodeURIComponent(d)) : ''; }
   function favHtml(u) {
     const d = domainFromUrl(u);
     if (!d) return '';
     return '<span class="fav-wrap"><span class="fav-letter">' + esc(d.charAt(0).toUpperCase()) + '</span><img class="result-favicon" src="' + esc(faviconUrl(u)) + '" alt="" loading="lazy" onerror="this.remove()"></span>';
+  }
+  function thumbUrl(u) {
+    if (!u) return u;
+    return state.settings.thumbProxy === false ? u : '/api/thumb?url=' + encodeURIComponent(u);
   }
   function isLikelyUrl(input) {
     const s = input.trim();
@@ -105,11 +120,15 @@
 
   // ---------- Settings ----------
   function applySettings() {
-    $('vpnPill').classList.toggle('on', !!state.settings.vpn);
-    $('vpnLabel').textContent = state.settings.vpn ? 'Q Shield: On' : 'Q Shield: Off';
-    $('vpnDot').style.background = state.settings.vpn ? '#2ee6a6' : '#5a647a';
+    const on = !!state.settings.vpn;
+    $('vpnPill').classList.toggle('on', on);
+    $('vpnLabel').textContent = on ? 'Q Shield: ON' : 'Q Shield: OFF';
+    $('vpnDot').style.background = on ? '#2ee6a6' : '#5a647a';
+    document.documentElement.dataset.accent = state.settings.accent || 'violet';
+    document.documentElement.style.fontSize = ({ compact: '14px', normal: '16px', large: '18px' })[state.settings.fontSize || 'normal'] || '16px';
     state.searchType = state.settings.defaultSearch || 'web';
     syncSearchTabs();
+    updateProxyBtn();
   }
   function syncSettingsUI() {
     $('settingDefaultSearch').value = state.settings.defaultSearch || 'web';
@@ -117,27 +136,37 @@
     $('settingHistory').checked = !!state.settings.saveHistory;
     $('settingVpn').checked = !!state.settings.vpn;
     $('settingPopups').checked = !!state.settings.blockPopups;
+    const setVal = (id, v) => { const el = $(id); if (el) el.value = v; };
+    const setChk = (id, v) => { const el = $(id); if (el) el.checked = v; };
+    setVal('settingResultsPerPage', String(state.settings.resultsPerPage || 30));
+    setChk('settingAiOverview', state.settings.aiOverview !== false);
+    setChk('settingEngineChips', state.settings.engineChips !== false);
+    setChk('settingWebrtc', state.settings.webrtcBlock !== false);
+    setChk('settingThumbProxy', state.settings.thumbProxy !== false);
+    setChk('settingRestoreTabs', state.settings.restoreTabs !== false);
+    setVal('settingAccent', state.settings.accent || 'violet');
+    setVal('settingFontSize', state.settings.fontSize || 'normal');
+    setVal('settingZoom', String(state.settings.defaultZoom || '100'));
+    setVal('settingAgentLang', state.settings.agentLang || 'auto');
+    setChk('shieldProxyToggle', !!state.settings.vpn);
+    setChk('shieldRtcToggle', state.settings.webrtcBlock !== false);
   }
   function saveSettings() { saveJSON('qb_settings', state.settings); applySettings(); }
 
   $('settingDefaultSearch').addEventListener('change', (e) => { state.settings.defaultSearch = e.target.value; state.searchType = e.target.value; saveSettings(); });
   $('settingSafeSearch').addEventListener('change', (e) => { state.settings.safeSearch = e.target.checked; saveSettings(); showToast(state.settings.safeSearch ? 'Safe search on' : 'Safe search off'); });
   $('settingHistory').addEventListener('change', (e) => { state.settings.saveHistory = e.target.checked; saveSettings(); });
-  $('settingVpn').addEventListener('change', (e) => { state.settings.vpn = e.target.checked; saveSettings(); showToast(state.settings.vpn ? 'Q Shield enabled' : 'Q Shield disabled'); });
+  $('settingVpn').addEventListener('change', (e) => { state.settings.vpn = e.target.checked; saveSettings(); syncSettingsUI(); reloadActiveTab(); showToast(state.settings.vpn ? '🛡️ Q Proxy ON — websites ko real IP nahi jayegi' : 'Q Proxy OFF — direct connection'); });
   $('settingPopups').addEventListener('change', (e) => { state.settings.blockPopups = e.target.checked; saveSettings(); });
   $('btnClearLocal').addEventListener('click', () => {
     if (!confirm('Clear history, bookmarks, and settings from this device?')) return;
     state.history = []; state.bookmarks = [];
-    state.settings = { defaultSearch: 'web', safeSearch: true, saveHistory: true, vpn: false, blockPopups: true };
+    state.settings = Object.assign({}, DEFAULT_SETTINGS);
     saveJSON('qb_history', []); saveJSON('qb_bookmarks', []); saveSettings();
     renderHistory(); renderBookmarks(); syncSettingsUI();
     showToast('Local data cleared');
   });
-  $('vpnPill').addEventListener('click', () => {
-    state.settings.vpn = !state.settings.vpn;
-    saveSettings(); syncSettingsUI();
-    showToast(state.settings.vpn ? 'Q Shield privacy mode on' : 'Q Shield privacy mode off');
-  });
+  $('vpnPill').addEventListener('click', () => openShield());
 
   // ---------- History & Bookmarks ----------
   function addHistory(entry) {
@@ -228,34 +257,284 @@
     else showToast('Nothing to bookmark');
   });
 
-  // ---------- Web / URL handling ----------
-  function openUrl(url) {
-    const u = normalizeUrl(url) || url;
-    if (!u) return;
-    addressInput.value = u;
-    addHistory({ title: domainFromUrl(u) || u, url: u, type: 'page' });
-    // Desktop app: open real independent window (no Chrome history, sites work fully)
-    if (window.qbrowserDesktop && window.qbrowserDesktop.isDesktop) {
-      window.open(u, '_blank');
-      showToast('Opened in Q Browser window');
-      return;
+  // ---------- Web / URL handling (tabs, Q Proxy, reader) ----------
+  // Everything opens INSIDE Q Browser in its own tabs — never in system Chrome.
+  let tabSeq = 0;
+  const webTabs = new Map();
+  let activeTabId = null;
+  let readerOpen = false;
+  let readerUrl = '';
+  let zoomPct = 100;
+
+  function proxyWrap(u) {
+    if (!state.settings.vpn) return u;
+    return '/api/proxy?url=' + encodeURIComponent(u) + (state.settings.webrtcBlock === false ? '' : '&rtc=0');
+  }
+  function frameSrc(u) { return u === 'about:blank' ? 'about:blank' : proxyWrap(u); }
+  function frameSandboxAttr() {
+    // Proxy pages are same-origin content: NO allow-same-origin there, so an
+    // opaque-origin frame can never touch the Q app DOM or localStorage.
+    // Direct (non-proxy) pages are cross-origin anyway; allow-same-origin
+    // there only enables the site's own storage.
+    return state.settings.vpn
+      ? 'allow-scripts allow-forms allow-downloads allow-modals'
+      : 'allow-scripts allow-same-origin allow-forms allow-downloads allow-modals';
+  }
+  function activeTab() { return webTabs.get(activeTabId) || null; }
+  function activeFrame() { const t = activeTab(); return t ? t.iframe : null; }
+  function createTab(url) {
+    const startUrl = url || 'about:blank';
+    if (webTabs.size >= 8) showToast('Max 8 tabs — pehle ek band karo');
+    const id = 'tab' + (++tabSeq);
+    const iframe = document.createElement('iframe');
+    iframe.className = 'web-frame-tab';
+    iframe.title = 'Web view';
+    iframe.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write');
+    iframe.allowFullscreen = true;
+    iframe.setAttribute('sandbox', frameSandboxAttr());
+    iframe.style.zoom = (parseInt(state.settings.defaultZoom || '100', 10) / 100) || 1;
+    iframe.addEventListener('load', () => {
+      const t = webTabs.get(id);
+      if (!t) return;
+      try {
+        const cw = iframe.contentWindow;
+        if (cw && cw.location && cw.location.href) {
+          const href = cw.location.href;
+          if (href.includes('/api/proxy?url=')) {
+            try { const real = new URL(href).searchParams.get('url'); if (real) t.url = real; } catch (e) {}
+          } else if (href !== 'about:blank') t.url = href;
+        }
+        if (cw && cw.document && cw.document.title) t.title = cw.document.title;
+      } catch (e) { /* cross-origin direct page: keep last known url/title */ }
+      renderTabs();
+      if (activeTabId === id) syncTabChrome();
+      persistTabs();
+    });
+    document.getElementById('webFrames').appendChild(iframe);
+    const tab = { id, url: startUrl, title: startUrl === 'about:blank' ? 'New Tab' : (domainFromUrl(startUrl) || startUrl), iframe };
+    webTabs.set(id, tab);
+    iframe.src = frameSrc(startUrl);
+    return tab;
+  }
+  function activateTab(id) {
+    const t = webTabs.get(id);
+    if (!t) return;
+    activeTabId = id;
+    closeReaderSilent();
+    webTabs.forEach(x => { x.iframe.style.display = x.id === id ? '' : 'none'; });
+    syncTabChrome();
+    renderTabs();
+    persistTabs();
+  }
+  function syncTabChrome() {
+    const t = activeTab();
+    const urlEl = document.getElementById('webviewUrl');
+    if (urlEl) urlEl.textContent = t ? t.url : 'about:blank';
+    if (t && t.url && t.url !== 'about:blank') addressInput.value = t.url;
+    const nth = document.getElementById('newTabHome');
+    if (nth) nth.hidden = !(t && t.url === 'about:blank');
+    updateZoomLabel();
+    updateProxyBtn();
+  }
+  function renderTabs() {
+    const bar = document.getElementById('webTabsBar');
+    if (!bar) return;
+    bar.innerHTML = [...webTabs.values()].map(t =>
+      '<div class="web-tab ' + (t.id === activeTabId ? 'active' : '') + '" data-tab="' + t.id + '">' + favHtml(t.url === 'about:blank' ? '' : t.url) + '<span class="web-tab-title">' + esc(t.title || t.url) + '</span><button class="web-tab-close" data-tab-close="' + t.id + '" title="Tab band karo">×</button></div>'
+    ).join('') + '<button class="web-tab-plus" id="webTabPlus" title="Naya Q tab">+</button>';
+  }
+  function closeTab(id) {
+    const t = webTabs.get(id);
+    if (!t) return;
+    const wasActive = activeTabId === id;
+    try { t.iframe.remove(); } catch (e) {}
+    webTabs.delete(id);
+    if (wasActive) {
+      const last = [...webTabs.values()].pop();
+      if (last) activateTab(last.id);
+      else { activeTabId = null; closeReaderSilent(); showView('home'); }
     }
-    // Web mode: try in-app viewer; some sites block embedding
-    document.getElementById('webviewUrl').textContent = u;
-    document.getElementById('webFrame').src = u;
+    renderTabs();
+    persistTabs();
+  }
+  function persistTabs() {
+    try {
+      if (!state.settings.restoreTabs) { localStorage.removeItem('qb_tabs'); return; }
+      localStorage.setItem('qb_tabs', JSON.stringify({ tabs: [...webTabs.values()].map(t => ({ url: t.url, title: t.title })), activeId }));
+    } catch (e) {}
+  }
+  function initTabs() {
+    const bar = document.getElementById('webTabsBar');
+    if (bar) bar.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-tab-close]');
+      if (closeBtn) { closeTab(closeBtn.dataset.tabClose); return; }
+      if (e.target.closest('#webTabPlus')) { openUrl('about:blank', { newTab: true }); return; }
+      const el = e.target.closest('[data-tab]');
+      if (el) activateTab(el.dataset.tab);
+    });
+    zoomPct = parseInt(state.settings.defaultZoom || '100', 10) || 100;
+    let restored = false;
+    if (state.settings.restoreTabs) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('qb_tabs') || 'null');
+        if (saved && Array.isArray(saved.tabs) && saved.tabs.length) {
+          const created = saved.tabs.slice(0, 8).filter(st => st && st.url).map(st => { const t = createTab(st.url); if (st.title) t.title = st.title; return t; });
+          restored = created.length > 0;
+          if (restored) activateTab(created[0].id);
+        }
+      } catch (e) {}
+    }
+    if (!restored) { const t = createTab('about:blank'); activateTab(t.id); }
+    updateZoomLabel();
+    updateProxyBtn();
+  }
+  function reloadActiveTab() {
+    const t = activeTab();
+    if (!t || t.url === 'about:blank') return;
+    t.iframe.setAttribute('sandbox', frameSandboxAttr());
+    t.iframe.src = frameSrc(t.url);
+  }
+  function openUrl(url, opts = {}) {
+    const u = (normalizeUrl(url) || url || '').trim();
+    if (!u || /^javascript:/i.test(u)) return;
+    addressInput.value = u;
+    if (u !== 'about:blank') addHistory({ title: domainFromUrl(u) || u, url: u, type: 'page' });
+    let tab;
+    if (opts.newTab || !activeTab()) {
+      tab = createTab(u);
+    } else {
+      tab = activeTab();
+      tab.url = u;
+      tab.title = domainFromUrl(u) || u;
+      tab.iframe.setAttribute('sandbox', frameSandboxAttr());
+      tab.iframe.src = frameSrc(u);
+    }
+    activateTab(tab.id);
     showView('web');
   }
-  document.getElementById('webOpenNew').addEventListener('click', () => {
-    const u = document.getElementById('webFrame').src;
-    if (u && u !== 'about:blank') window.open(u, '_blank');
-  });
+
+  // webview toolbar
+  document.getElementById('webOpenNew').addEventListener('click', () => openUrl('about:blank', { newTab: true }));
   document.getElementById('webFullscreen').addEventListener('click', () => {
-    const frame = document.getElementById('webFrame');
-    if (frame.requestFullscreen) frame.requestFullscreen().catch(()=>{});
-    else if (frame.webkitRequestFullscreen) frame.webkitRequestFullscreen();
+    const f = activeFrame();
+    if (!f) return;
+    if (f.requestFullscreen) f.requestFullscreen().catch(() => {});
+    else if (f.webkitRequestFullscreen) f.webkitRequestFullscreen();
   });
-  document.getElementById('webClose').addEventListener('click', () => { document.getElementById('webFrame').src = 'about:blank'; showView('home'); });
+  document.getElementById('webClose').addEventListener('click', () => { if (activeTabId) closeTab(activeTabId); });
   document.getElementById('dismissNotice').addEventListener('click', () => document.getElementById('webviewNotice').classList.add('hidden'));
+
+  function updateProxyBtn() {
+    const btn = document.getElementById('webProxyToggle');
+    if (!btn) return;
+    const on = !!state.settings.vpn;
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? '🛡️ Proxy ON' : '🛡️ Proxy OFF';
+  }
+  document.getElementById('webProxyToggle').addEventListener('click', () => {
+    state.settings.vpn = !state.settings.vpn;
+    saveSettings(); syncSettingsUI();
+    reloadActiveTab();
+    showToast(state.settings.vpn ? '🛡️ Q Proxy ON — websites ko real IP nahi jayegi' : 'Q Proxy OFF — direct connection');
+  });
+
+  // zoom
+  function updateZoomLabel() { const el = document.getElementById('webZoomLabel'); if (el) el.textContent = zoomPct + '%'; }
+  function setZoom(pct) {
+    zoomPct = Math.max(50, Math.min(200, Math.round(pct / 5) * 5));
+    const f = activeFrame();
+    if (f) f.style.zoom = zoomPct / 100;
+    updateZoomLabel();
+  }
+  document.getElementById('webZoomIn').addEventListener('click', () => setZoom(zoomPct + 10));
+  document.getElementById('webZoomOut').addEventListener('click', () => setZoom(zoomPct - 10));
+  document.getElementById('webZoomLabel').addEventListener('click', () => setZoom(100));
+
+  // reader mode
+  function closeReaderSilent() {
+    readerOpen = false;
+    const rv = document.getElementById('readerView');
+    if (rv) rv.hidden = true;
+    const wf = document.getElementById('webFrames');
+    if (wf) wf.style.display = '';
+  }
+  async function openReader() {
+    const t = activeTab();
+    if (!t || !t.url || t.url === 'about:blank') { showToast('Pehle koi page kholo, phir Reader chalega'); return; }
+    readerUrl = t.url;
+    const rv = document.getElementById('readerView');
+    const body = document.getElementById('readerBody');
+    const wf = document.getElementById('webFrames');
+    if (wf) wf.style.display = 'none';
+    rv.hidden = false;
+    readerOpen = true;
+    body.innerHTML = '<p style="color:var(--muted)">Page padh raha hoon…</p>';
+    document.getElementById('readerStatus').textContent = '';
+    try {
+      const r = await fetch('/api/read?url=' + encodeURIComponent(t.url));
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Page read nahi ho paya');
+      const paras = String(data.text || '').split(/\n+/).map(x => x.trim()).filter(x => x.length > 40);
+      body.innerHTML = '<h1>' + esc(data.title || t.url) + '</h1>' + (data.description ? '<p style="color:var(--muted)">' + esc(data.description) + '</p>' : '') + paras.map(p2 => '<p data-orig="' + esc(p2.slice(0, 120)) + '">' + esc(p2) + '</p>').join('');
+      if (!paras.length) body.innerHTML = '<p>Is page se zyada text nahi mila. Proxy mode ON karke page kholo to Reader behtar chalega.</p>';
+    } catch (e) {
+      body.innerHTML = '<p>Page read nahi ho paya: ' + esc(e.message) + '</p>';
+    }
+  }
+  document.getElementById('webReaderBtn').addEventListener('click', openReader);
+  document.getElementById('readerBack').addEventListener('click', closeReaderSilent);
+  document.getElementById('readerAi').addEventListener('click', () => {
+    closeReaderSilent();
+    showView('ai');
+    sendAiMessage('Is page ko padho aur summarize karo: ' + readerUrl);
+  });
+  document.getElementById('webAiBtn').addEventListener('click', () => {
+    const t = activeTab();
+    if (!t || !t.url || t.url === 'about:blank') { showToast('Pehle koi page kholo'); return; }
+    showView('ai');
+    sendAiMessage('Is page ko padho aur summarize karo: ' + t.url);
+  });
+  document.getElementById('readerTranslate').addEventListener('click', async () => {
+    const paras = [...document.querySelectorAll('#readerBody p[data-orig]')].slice(0, 15);
+    if (!paras.length) { showToast('Translate karne ke liye text nahi mila'); return; }
+    const status = document.getElementById('readerStatus');
+    for (let i = 0; i < paras.length; i++) {
+      status.textContent = 'Translate ho raha hai… ' + (i + 1) + '/' + paras.length;
+      try {
+        const r = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: paras[i].textContent.slice(0, 450), from: 'en', to: 'hi' }) });
+        const d = await r.json();
+        if (d.translated) paras[i].textContent = d.translated;
+      } catch (e) { /* keep original paragraph */ }
+    }
+    status.textContent = 'Translate complete (pehle 15 paragraph)';
+  });
+
+  // find in page
+  function toggleFindBar(open) {
+    const bar = document.getElementById('findBar');
+    if (!bar) return;
+    bar.hidden = open === false ? true : !bar.hidden;
+    if (!bar.hidden) { const inp = document.getElementById('findInput'); if (inp) { inp.focus(); inp.select(); } }
+  }
+  function doFind(backwards) {
+    const inp = document.getElementById('findInput');
+    const q = inp ? inp.value.trim() : '';
+    if (!q) return;
+    try {
+      let ok = false;
+      if (readerOpen) ok = window.find(q, false, !!backwards, true);
+      else {
+        const f = activeFrame();
+        if (f && f.contentWindow) ok = f.contentWindow.find(q, false, !!backwards, true);
+      }
+      if (!ok) showToast('Nahi mila — is page par find ke liye Proxy ON karke page kholo ya Reader use karo');
+    } catch (e) { showToast('Is page par find nahi chal raha (cross-origin). Reader mode try karo.'); }
+  }
+  document.getElementById('webFindBtn').addEventListener('click', () => toggleFindBar());
+  document.getElementById('findClose').addEventListener('click', () => toggleFindBar(false));
+  document.getElementById('findNext').addEventListener('click', () => doFind(false));
+  document.getElementById('findPrev').addEventListener('click', () => doFind(true));
+  document.getElementById('findInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doFind(e.shiftKey); if (e.key === 'Escape') toggleFindBar(false); });
 
   // ---------- Result link delegation (works for appended Load-More cards too) ----------
   ['resultsList', 'imageGrid', 'videoGrid', 'newsList'].forEach(id => {
@@ -377,9 +656,10 @@
     resultsMeta.textContent = 'Searching...';
     resultsList.innerHTML = skeletonCards(5);
     resetAiPanels();
-    loadAiOverview(q); // Google-style: AI overview generation starts FIRST, results render below when ready
+    if (state.settings.aiOverview !== false) loadAiOverview(q); // Google-style: AI overview generation starts FIRST, results render below when ready
     try {
-      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=30');
+      loadState.web.pageSize = parseInt(state.settings.resultsPerPage, 10) || 30;
+      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=' + loadState.web.pageSize);
       const data = await r.json();
       renderWebResults(data.results || [], data);
     } catch (e) {
@@ -431,7 +711,7 @@
     const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>'
       : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
     const date = r.publishedAt ? '<span class="result-date">' + esc(new Date(r.publishedAt).toLocaleDateString()) + '</span>' : '';
-    const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(r.thumbnail) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+    const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(thumbUrl(r.thumbnail)) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
     return `
       <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}">
         <div class="result-source">${favHtml(u)}<span>${esc(r.source || domainFromUrl(u))}</span>${badge}${date}</div>
@@ -456,7 +736,7 @@
       return;
     }
     resultsList.innerHTML = results.map(webCardHtml).join('');
-    const ec2 = $('engineChips'); if (ec2) ec2.hidden = false;
+    const ec2 = $('engineChips'); if (ec2) ec2.hidden = state.settings.engineChips === false;
     updateLoadMore('web', data, results.length);
   }
 
@@ -560,7 +840,7 @@
   function imageCardHtml(img, q) {
     return `
       <a class="image-card" href="${esc(img.url || img.image)}" data-open-url="${esc(img.url || img.image)}" data-title="${esc(img.title || q)}">
-        <img class="image-thumb" src="${esc(img.thumbnail || img.image)}" alt="${esc(img.title || q)}" loading="lazy" onerror="this.style.display='none'">
+        <img class="image-thumb" src="${esc(thumbUrl(img.thumbnail || img.image))}" alt="${esc(img.title || q)}" loading="lazy" onerror="this.style.display='none'">
         <div class="image-info">
           <div class="image-title">${esc(img.title || q)}</div>
           <div class="image-source">${favHtml(img.url || img.image)}<span>${esc(img.source || '')}${img.author ? ' · ' + esc(img.author) : ''}</span></div>
@@ -593,7 +873,7 @@
     return `
       <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}">
         <div class="video-thumb-wrap">
-          ${v.thumbnail ? `<img class="video-thumb" src="${esc(v.thumbnail)}" alt="${esc(v.title||q)}" loading="lazy" onerror="this.style.display='none'">` : ''}
+          ${v.thumbnail ? `<img class="video-thumb" src="${esc(thumbUrl(v.thumbnail))}" alt="${esc(v.title||q)}" loading="lazy" onerror="this.style.display='none'">` : ''}
           <div class="video-play"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></span></div>
           ${v.duration ? `<span class="video-duration">${esc(formatDur(v.duration))}</span>` : ''}
         </div>
@@ -743,9 +1023,9 @@
     return s;
   }
 
-  async function sendAiMessage() {
+  async function sendAiMessage(overrideMsg) {
     const input = document.getElementById('aiInput');
-    const msg = input.value.trim();
+    const msg = (overrideMsg !== undefined ? String(overrideMsg) : input.value).trim();
     if (!msg) return;
     input.value = '';
     input.style.height = 'auto';
@@ -763,7 +1043,7 @@
       const r = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, messages: state.aiMessages.slice(-10) })
+        body: JSON.stringify({ message: msg, messages: state.aiMessages.slice(-10), agentLang: state.settings.agentLang || 'auto' })
       });
       const data = await r.json();
       typing.remove();
@@ -950,10 +1230,154 @@
     try { await navigator.clipboard.writeText(document.getElementById('apiExample').textContent); showToast('Copied'); } catch { showToast('Copy failed'); }
   });
 
+  // ---------- Q Shield / IP panel ----------
+  function openShield() {
+    const m = $('shieldModal');
+    if (m) m.classList.add('show');
+    syncShieldToggles();
+    loadIpInfo();
+  }
+  function closeModalById(id) { const m = $(id); if (m) m.classList.remove('show'); }
+  function syncShieldToggles() {
+    const pt = $('shieldProxyToggle'); if (pt) pt.checked = !!state.settings.vpn;
+    const rt = $('shieldRtcToggle'); if (rt) rt.checked = state.settings.webrtcBlock !== false;
+  }
+  async function loadIpInfo() {
+    const box = $('shieldRows');
+    if (!box) return;
+    box.innerHTML = '<p class="muted">IP info load ho rahi hai…</p>';
+    try {
+      const r = await fetch('/api/ipinfo');
+      const d = await r.json();
+      const rows = [
+        ['Proxy IP (websites yahi dekhenge)', d.proxyIp || '—'],
+        ['Desh / Shahar', [d.country, d.city].filter(Boolean).join(', ') || '—'],
+        ['Server / ISP', d.isp || 'Q Server'],
+        ['Protection', d.protected ? '🛡️ ON — real IP websites ko nahi jayegi' : '—']
+      ];
+      box.innerHTML = rows.map(([k, v]) => '<div class="shield-row"><span class="shield-k">' + esc(k) + '</span><span class="shield-v">' + esc(String(v)) + '</span></div>').join('')
+        + (d.note ? '<p class="form-note">' + esc(d.note) + '</p>' : '');
+    } catch (e) { box.innerHTML = '<p class="muted">IP info load nahi ho payi.</p>'; }
+  }
+  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModalById(b.dataset.closeModal)));
+  document.querySelectorAll('.modal-overlay').forEach(ov => ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.remove('show'); }));
+  const shieldProxyEl = $('shieldProxyToggle');
+  if (shieldProxyEl) shieldProxyEl.addEventListener('change', () => { state.settings.vpn = shieldProxyEl.checked; saveSettings(); syncSettingsUI(); reloadActiveTab(); showToast(state.settings.vpn ? '🛡️ Q Proxy ON' : 'Q Proxy OFF'); });
+  const shieldRtcEl = $('shieldRtcToggle');
+  if (shieldRtcEl) shieldRtcEl.addEventListener('change', () => { state.settings.webrtcBlock = shieldRtcEl.checked; saveSettings(); syncSettingsUI(); reloadActiveTab(); });
+  const btnShieldCheck = $('btnShieldCheck');
+  if (btnShieldCheck) btnShieldCheck.addEventListener('click', openShield);
+  const btnShortcuts = $('btnShortcuts');
+  if (btnShortcuts) btnShortcuts.addEventListener('click', () => { const m = $('shortcutsModal'); if (m) m.classList.add('show'); });
+
+  // ---------- Nothing opens in system Chrome: all links stay inside Q ----------
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.hasAttribute('download')) return;
+    if (a.closest('#webFrames') || a.closest('#readerView')) return;
+    const href = a.getAttribute('href') || '';
+    if (!/^https?:\/\//i.test(href)) return;
+    e.preventDefault();
+    openUrl(a.href);
+  }, true);
+  window.open = function (u) {
+    if (u) {
+      try {
+        if (state.settings.blockPopups) showToast('Popup Q Browser tab me khula (system browser blocked)');
+        openUrl(String(u), { newTab: true });
+      } catch (e) {}
+    }
+    return null;
+  };
+  window.addEventListener('message', (e) => {
+    if (!e.data || e.data.type !== 'qproxy-open' || !e.data.url) return;
+    const frames = [...webTabs.values()].map(t => t.iframe.contentWindow);
+    if (e.origin === location.origin || frames.includes(e.source)) openUrl(String(e.data.url), { newTab: true });
+  });
+
+  // ---------- Context menu on results ----------
+  const ctxMenu = $('ctxMenu');
+  let ctxUrl = '';
+  function hideCtx() { if (ctxMenu) ctxMenu.hidden = true; }
+  document.addEventListener('contextmenu', (e) => {
+    const a = e.target.closest && e.target.closest('[data-open-url]');
+    if (!a || !ctxMenu) return;
+    e.preventDefault();
+    ctxUrl = a.dataset.openUrl;
+    ctxMenu.innerHTML = '<button class="ctx-item" data-act="newtab">↗ Naye Q tab me kholo</button><button class="ctx-item" data-act="copy">📋 Link copy karo</button><button class="ctx-item" data-act="bookmark">⭐ Bookmark karo</button><button class="ctx-item" data-act="ai">🤖 AI se padho</button>';
+    ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 220) + 'px';
+    ctxMenu.style.top = Math.min(e.clientY, window.innerHeight - 190) + 'px';
+    ctxMenu.hidden = false;
+  });
+  if (ctxMenu) ctxMenu.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    hideCtx();
+    if (act === 'newtab') openUrl(ctxUrl, { newTab: true });
+    else if (act === 'copy') { try { await navigator.clipboard.writeText(ctxUrl); showToast('Link copy ho gaya'); } catch (err) { showToast('Copy nahi ho paya'); } }
+    else if (act === 'bookmark') toggleBookmark(ctxUrl, domainFromUrl(ctxUrl));
+    else if (act === 'ai') { showView('ai'); sendAiMessage('Is page ko padho aur summarize karo: ' + ctxUrl); }
+  });
+  document.addEventListener('click', (e) => { if (ctxMenu && !ctxMenu.hidden && !e.target.closest('#ctxMenu')) hideCtx(); });
+
+  // ---------- Voice search + home clock ----------
+  function attachVoice(btnId, inputId, onDone) {
+    const btn = $(btnId);
+    if (!btn) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { btn.style.display = 'none'; return; }
+    btn.addEventListener('click', () => {
+      const rec = new SR();
+      rec.lang = 'en-IN';
+      rec.interimResults = false;
+      rec.onresult = (ev) => {
+        const txt = ev.results[0][0].transcript;
+        const inp = $(inputId);
+        if (inp) inp.value = txt;
+        if (onDone) onDone(txt);
+      };
+      rec.onerror = () => showToast('Voice samajh nahi paya — dobara try karo');
+      try { rec.start(); showToast('🎤 Boliye… sun raha hoon'); } catch (err) {}
+    });
+  }
+  attachVoice('btnVoiceAddr', 'addressInput', (t) => { if (isLikelyUrl(t)) openUrl(t); else performSearch(t, state.searchType); });
+  attachVoice('btnVoiceHome', 'homeSearchInput', (t) => { addressInput.value = t; if (isLikelyUrl(t)) openUrl(t); else performSearch(t, state.searchType); });
+  function startClock() {
+    const el = $('homeClock');
+    if (!el) return;
+    const tick = () => { el.textContent = new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  // ---------- Extra settings bindings ----------
+  function bindToggleSetting(id, key, after) {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', () => { state.settings[key] = el.checked; saveSettings(); if (after) after(el); });
+  }
+  function bindSelectSetting(id, key, after) {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', () => { state.settings[key] = el.value; saveSettings(); if (after) after(el); });
+  }
+  bindToggleSetting('settingAiOverview', 'aiOverview');
+  bindToggleSetting('settingEngineChips', 'engineChips', () => { const ec = $('engineChips'); if (ec) ec.hidden = state.settings.engineChips === false || !state.lastQuery; });
+  bindToggleSetting('settingWebrtc', 'webrtcBlock', () => reloadActiveTab());
+  bindToggleSetting('settingThumbProxy', 'thumbProxy');
+  bindToggleSetting('settingRestoreTabs', 'restoreTabs', () => { if (!state.settings.restoreTabs) { try { localStorage.removeItem('qb_tabs'); } catch (e) {} } else persistTabs(); });
+  bindSelectSetting('settingResultsPerPage', 'resultsPerPage', (el) => { loadState.web.pageSize = parseInt(el.value, 10) || 30; });
+  bindSelectSetting('settingAccent', 'accent');
+  bindSelectSetting('settingFontSize', 'fontSize');
+  bindSelectSetting('settingZoom', 'defaultZoom', () => setZoom(parseInt(state.settings.defaultZoom, 10) || 100));
+  bindSelectSetting('settingAgentLang', 'agentLang');
+
   // ---------- Misc ----------
   document.getElementById('btnRefresh').addEventListener('click', () => {
     if (state.view === 'web') {
-      const f = document.getElementById('webFrame');
+      const f = activeFrame();
+      if (!f) return;
       try { f.contentWindow.location.reload(); } catch { f.src = f.src; }
     } else if (state.view === 'search' && state.lastQuery) {
       performSearch(state.lastQuery, state.searchType);
@@ -962,11 +1386,11 @@
     }
   });
   document.getElementById('btnBack').addEventListener('click', () => {
-    if (state.view === 'web') { try { document.getElementById('webFrame').contentWindow.history.back(); } catch { history.back(); } }
+    if (state.view === 'web') { const f = activeFrame(); if (f) { try { f.contentWindow.history.back(); } catch (e) {} } }
     else { history.back(); }
   });
   document.getElementById('btnForward').addEventListener('click', () => {
-    if (state.view === 'web') { try { document.getElementById('webFrame').contentWindow.history.forward(); } catch { history.forward(); } }
+    if (state.view === 'web') { const f = activeFrame(); if (f) { try { f.contentWindow.history.forward(); } catch (e) {} } }
     else { history.forward(); }
   });
   document.getElementById('btnFullscreen').addEventListener('click', () => {
@@ -978,8 +1402,15 @@
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); showView('ai'); document.getElementById('aiInput').focus(); }
     if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); addressInput.focus(); addressInput.select(); }
+    if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFindBar(true); const fi = document.getElementById('findInput'); if (fi) { fi.focus(); fi.select(); } }
+    if (mod && e.key === 'Tab') {
+      e.preventDefault();
+      const tabs = [...webTabs.values()];
+      if (tabs.length > 1) { const idx = tabs.findIndex(t => t.id === activeTabId); activateTab(tabs[(idx + 1) % tabs.length].id); if (state.view !== 'web') showView('web'); }
+    }
+    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || '')) { e.preventDefault(); addressInput.focus(); addressInput.select(); }
     if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnFullscreen').click(); }
-    if (e.key === 'Escape') { hideSuggestions(); closeAuth(); }
+    if (e.key === 'Escape') { hideSuggestions(); closeAuth(); toggleFindBar(false); hideCtx(); }
   });
 
   // ---------- PWA ----------
@@ -992,6 +1423,8 @@
   // ---------- Init ----------
   function init() {
     applySettings();
+    initTabs();
+    startClock();
     setAuthUI();
     renderHistory();
     renderBookmarks();
