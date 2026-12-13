@@ -1,5 +1,5 @@
 // Q Browser service worker (lightweight, safe caching)
-const CACHE = 'qbrowser-v1';
+const CACHE = 'qbrowser-v2';
 const CORE = ['/', '/index.html', '/style.css', '/app.js', '/logo.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

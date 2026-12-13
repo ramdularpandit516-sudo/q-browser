@@ -90,7 +90,7 @@
   $$('.nav-item[data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
       const v = btn.dataset.view;
-      if (v === 'search') showView('search');
+      if ((v === 'images' || v === 'videos' || v === 'news') && state.lastQuery) performSearch(state.lastQuery, v);
       else showView(v);
     });
   });
@@ -147,7 +147,7 @@
   function renderHistory() {
     const list = $('historyList');
     if (!state.history.length) {
-      list.innerHTML = '<div class="empty-state"><div class="empty-icon">ðŸ•˜</div><h3>No history yet</h3><p>Pages you visit will appear here (stored only on this device).</p></div>';
+      list.innerHTML = '<div class="empty-state"><div class="empty-icon">🕘</div><h3>No history yet</h3><p>Pages you visit will appear here (stored only on this device).</p></div>';
       return;
     }
     list.innerHTML = state.history.map(h => `
@@ -158,7 +158,7 @@
           <div class="list-card-meta">${new Date(h.at).toLocaleString()}</div>
         </div>
         <div class="list-card-actions">
-          <button class="small-btn danger" data-del-history="${h.id}" title="Remove">âœ•</button>
+          <button class="small-btn danger" data-del-history="${h.id}" title="Remove">✕</button>
         </div>
       </div>`).join('');
     list.querySelectorAll('[data-hid]').forEach(el => el.addEventListener('click', () => {
@@ -189,7 +189,7 @@
   function renderBookmarks() {
     const list = $('bookmarksList');
     if (!state.bookmarks.length) {
-      list.innerHTML = '<div class="empty-state"><div class="empty-icon">â­</div><h3>No bookmarks yet</h3><p>Save your favorite pages for quick access.</p></div>';
+      list.innerHTML = '<div class="empty-state"><div class="empty-icon">⭐</div><h3>No bookmarks yet</h3><p>Save your favorite pages for quick access.</p></div>';
       return;
     }
     list.innerHTML = state.bookmarks.map(b => `
@@ -199,7 +199,7 @@
           <div class="list-card-url">${esc(b.url)}</div>
         </div>
         <div class="list-card-actions">
-          <button class="small-btn danger" data-del-bookmark="${b.id}" title="Remove">âœ•</button>
+          <button class="small-btn danger" data-del-bookmark="${b.id}" title="Remove">✕</button>
         </div>
       </div>`).join('');
     list.querySelectorAll('[data-bid]').forEach(el => el.addEventListener('click', () => {
@@ -310,10 +310,12 @@
     showView('search');
     resultsMeta.textContent = 'Searching...';
     resultsList.innerHTML = skeletonCards(5);
+    resetAiPanels();
     try {
-      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=10');
+      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=12');
       const data = await r.json();
       renderWebResults(data.results || [], data);
+      if ((data.results || []).length) loadAiOverview(q);
     } catch (e) {
       resultsMeta.textContent = '';
       resultsList.innerHTML = errorState('Search failed. Please try again.');
@@ -325,26 +327,62 @@
     for (let i=0;i<n;i++) out += '<div class="result-card" style="opacity:.55"><div class="result-source">Loading...</div><div class="result-title" style="height:18px;background:#1f2a44;border-radius:6px;width:60%"></div><div class="result-snippet" style="height:14px;background:#1a233a;border-radius:6px;width:90%;margin-top:10px"></div></div>';
     return out;
   }
-  function errorState(msg) { return '<div class="empty-state"><div class="empty-icon">âš ï¸</div><h3>Something went wrong</h3><p>'+esc(msg)+'</p></div>'; }
+  function errorState(msg) { return '<div class="empty-state"><div class="empty-icon">⚠️</div><h3>Something went wrong</h3><p>'+esc(msg)+'</p></div>'; }
+
+  const KIND_LABELS = { encyclopedia: 'Wikipedia', code: 'Code', discussion: 'Discussion', qa: 'Q&A', book: 'Book', paper: 'Paper', news: 'News', image: 'Image', video: 'Video' };
+  function fmtSearchMeta(count, data, unit) {
+    const parts = [];
+    if (count) parts.push(count + ' ' + (unit || 'results'));
+    if (data && data.timeMs != null) parts.push((data.cached ? 'cached · ' : '') + (data.timeMs >= 1000 ? (data.timeMs / 1000).toFixed(1) + 's' : Math.max(1, Math.round(data.timeMs)) + 'ms'));
+    if (data && data.sourcesUsed && data.sourcesUsed.length) parts.push(data.sourcesUsed.join(', '));
+    return parts.join(' · ');
+  }
+  function mdToHtml(md) {
+    const lines = String(md || '').split('\n');
+    let html = '', inList = false;
+    const inline = (t) => esc(t)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) { closeList(); continue; }
+      const h = line.match(/^(#{1,4})\s+(.*)/);
+      if (h) { closeList(); const lvl = Math.min(h[1].length + 1, 4); html += '<h' + lvl + '>' + inline(h[2]) + '</h' + lvl + '>'; continue; }
+      const li = line.match(/^[-*•]\s+(.*)/) || line.match(/^\d+[.)]\s+(.*)/);
+      if (li) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(li[1]) + '</li>'; continue; }
+      closeList();
+      html += '<p>' + inline(line) + '</p>';
+    }
+    closeList();
+    return html;
+  }
 
   function renderWebResults(results, data) {
-    const meta = [];
-    // source hidden for unified experience
-    if (results.length) meta.push(results.length + ' results');
-    resultsMeta.textContent = meta.join(' Â· ');
+    resultsMeta.textContent = fmtSearchMeta(results.length, data, 'results');
     if (!results.length) {
-      resultsList.innerHTML = '<div class="empty-state"><div class="empty-icon">ðŸ”Ž</div><h3>No results found</h3><p>Try a different query. For full web coverage, configure GOOGLE_CSE_KEY/GOOGLE_CSE_ID or SERPER_API_KEY on the server.</p></div>';
+      resultsList.innerHTML = '<div class="empty-state"><div class="empty-icon">🔎</div><h3>No results found</h3><p>Try a different query — Q searches Bing, DuckDuckGo, Wikipedia, GitHub, news, books aur papers sab ek saath.</p></div>';
       return;
     }
     resultsList.innerHTML = results.map(r => {
       const u = r.url || '#';
       const fav = faviconUrl(u);
+      const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>'
+        : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
+      const date = r.publishedAt ? '<span class="result-date">' + esc(new Date(r.publishedAt).toLocaleDateString()) + '</span>' : '';
+      const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(r.thumbnail) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
       return `
-        <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title||u)}">
-          <div class="result-source">${fav ? `<img class="result-favicon" src="${esc(fav)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}<span>${esc(r.source || domainFromUrl(u))}</span></div>
-          <div class="result-title">${esc(r.title || u)}</div>
-          <p class="result-snippet">${esc(r.snippet || '')}</p>
-          <div class="result-url">${esc(u)}</div>
+        <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}">
+          <div class="result-source">${fav ? `<img class="result-favicon" src="${esc(fav)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}<span>${esc(r.source || domainFromUrl(u))}</span>${badge}${date}</div>
+          <div class="result-body">
+            <div class="result-text">
+              <div class="result-title">${esc(r.title || u)}</div>
+              <p class="result-snippet">${esc(r.snippet || '')}</p>
+              <div class="result-url">${esc(u)}</div>
+            </div>
+            ${thumb}
+          </div>
         </a>`;
     }).join('');
     resultsList.querySelectorAll('[data-open-url]').forEach(a => {
@@ -352,21 +390,117 @@
     });
   }
 
+  // ---------- AI Overview (reads top websites, then summarises) ----------
+  let overviewSeq = 0;
+  function resetAiPanels() {
+    overviewSeq++;
+    const ov = $('aiOverview'); if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+    const dp = $('deepPanel'); if (dp) { dp.hidden = true; dp.innerHTML = ''; }
+    const btn = $('btnDeep'); if (btn) btn.disabled = false;
+    if (window.__qbDeepTimer) { clearInterval(window.__qbDeepTimer); window.__qbDeepTimer = null; }
+  }
+  async function loadAiOverview(q) {
+    const ov = $('aiOverview'); if (!ov) return;
+    const mySeq = ++overviewSeq;
+    ov.hidden = false;
+    ov.innerHTML = '<div class="ov-loading"><span class="ov-spinner"></span><span>Q AI top websites padh raha hai…</span></div>';
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 40000);
+      const r = await fetch('/api/search/ai-overview?q=' + encodeURIComponent(q), { signal: ctrl.signal });
+      clearTimeout(t);
+      const data = await r.json();
+      if (mySeq !== overviewSeq || state.lastQuery !== q) return;
+      if (!data.summary) { ov.hidden = true; return; }
+      const modeLabel = data.mode === 'ai' ? '✨ AI · websites padh kar banaya' : 'Q Summary · top sites se';
+      const srcLinks = (data.sources || []).map((src, i) =>
+        '<a href="' + esc(src.url) + '" data-open-url="' + esc(src.url) + '" title="' + esc(src.title || src.url) + '">[' + (i + 1) + '] ' + esc(src.domain || src.url) + '</a>').join('');
+      ov.innerHTML = '<h3>✨ Q AI Overview <span class="ov-mode">' + esc(modeLabel) + '</span></h3>'
+        + '<div class="ov-body">' + mdToHtml(data.summary) + '</div>'
+        + (srcLinks ? '<div class="ov-sources">' + srcLinks + '</div>' : '');
+      ov.querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
+    } catch (e) {
+      if (mySeq === overviewSeq) { ov.hidden = true; ov.innerHTML = ''; }
+    }
+  }
+
+  // ---------- Deep Research (up to ~2 min: plan -> many searches -> read 20+ pages -> AI report) ----------
+  const btnDeep = $('btnDeep');
+  if (btnDeep) btnDeep.addEventListener('click', () => startDeepResearch(state.lastQuery));
+  function fmtElapsed(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  async function startDeepResearch(q) {
+    const query = String(q || '').trim();
+    const panel = $('deepPanel'); const btn = $('btnDeep');
+    if (!query || !panel) return;
+    if (btn) btn.disabled = true;
+    panel.hidden = false;
+    const startedAt = Date.now();
+    const renderRunning = (job) => {
+      const pct = Math.min(4 + ((Date.now() - startedAt) / 120000) * 96, 97);
+      const steps = (job && job.steps ? job.steps.slice(-14).map(x => '<li>' + esc(x.msg) + '</li>').join('') : '');
+      panel.innerHTML = '<h3>🔬 Deep Research — ' + esc(query) + '</h3>'
+        + '<div class="deep-progress"><div class="deep-progress-bar" style="width:' + pct.toFixed(0) + '%"></div></div>'
+        + '<div class="deep-step">' + esc((job && job.step) || 'Shuru ho raha hai…') + '</div>'
+        + '<div class="deep-elapsed">⏱ ' + fmtElapsed(Date.now() - startedAt) + ' / ~2:00 — Q AI dusron websites padh kar gehri report banayega, page band mat karo.</div>'
+        + (steps ? '<ul class="deep-steps">' + steps + '</ul>' : '');
+    };
+    renderRunning(null);
+    if (window.__qbDeepTimer) clearInterval(window.__qbDeepTimer);
+    window.__qbDeepTimer = setInterval(() => { if (!panel.hidden) renderRunning(window.__qbDeepJob || null); }, 1000);
+    try {
+      const r = await fetch('/api/search/deep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: query }) });
+      const job = await r.json();
+      if (!job.id) throw new Error(job.error || 'Deep research start nahi hua');
+      window.__qbDeepJob = job;
+      const deadline = Date.now() + 160000;
+      let last = job;
+      while (Date.now() < deadline) {
+        renderRunning(last);
+        if (last.status === 'done' || last.status === 'failed') break;
+        await new Promise(res => setTimeout(res, 2500));
+        const pr = await fetch('/api/search/deep/' + encodeURIComponent(job.id));
+        if (!pr.ok) throw new Error('Deep job gayab ho gaya (server restart?). Dobara try karo.');
+        last = await pr.json();
+        window.__qbDeepJob = last;
+      }
+      clearInterval(window.__qbDeepTimer); window.__qbDeepTimer = null;
+      if (last.status === 'done') {
+        const st = last.stats || {};
+        const srcLinks = (last.sources || []).map((src, i) =>
+          '<a href="' + esc(src.url) + '" data-open-url="' + esc(src.url) + '" title="' + esc(src.title || src.url) + '">[' + (i + 1) + '] ' + esc(src.domain || src.url) + '</a>').join('');
+        panel.innerHTML = '<h3>🔬 Deep Research Report — ' + esc(query) + '</h3>'
+          + '<div class="deep-report">' + mdToHtml(last.report || '') + '</div>'
+          + '<div class="deep-stats">📊 ' + esc(st.pagesRead || (last.sources || []).length) + ' pages padhe · ' + esc((st.subqueries || []).length) + ' sub-queries · ' + esc(Math.round((last.durationMs || (Date.now() - startedAt)) / 1000)) + 's me complete</div>'
+          + (srcLinks ? '<div class="deep-sources">' + srcLinks + '</div>' : '');
+        panel.querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (last.status === 'failed') {
+        panel.innerHTML = '<h3>🔬 Deep Research</h3><p style="color:#ffb0b8;font-size:14px;line-height:1.6">Deep research fail ho gaya: ' + esc(last.error || last.step || 'unknown error') + '<br>Kuch der baad dobara try karo.</p>';
+      } else {
+        panel.innerHTML = '<h3>🔬 Deep Research</h3><p style="font-size:14px;line-height:1.6;color:#cfdaee">2 minute se zyada lag gaya — server abhi bhi kaam kar raha ho sakta hai. Dobara Deep Research dabao ya thoda ruk kar dekho.</p>';
+      }
+    } catch (e) {
+      clearInterval(window.__qbDeepTimer); window.__qbDeepTimer = null;
+      panel.innerHTML = '<h3>🔬 Deep Research</h3><p style="color:#ffb0b8;font-size:14px;line-height:1.6">' + esc(e.message || 'Deep research fail ho gaya. Dobara try karo.') + '</p>';
+    }
+    if (btn) btn.disabled = false;
+  }
+
   async function runImageSearch(q) {
     $('imageMeta').textContent = 'Searching images...';
-    $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">â³</div><h3>Searching...</h3></div>';
+    $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
       const r = await fetch('/api/search/images?q=' + encodeURIComponent(q) + '&limit=24');
       const data = await r.json();
       const results = data.results || [];
-      $('imageMeta').textContent = results.length ? (results.length + ' images Â· ' + (data.provider || '')) : (data.error || 'No images found');
-      if (!results.length) { $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">ðŸ–¼ï¸</div><h3>No images found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; return; }
+      $('imageMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'images') : (data.error || 'No images found');
+      if (!results.length) { $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🖼️</div><h3>No images found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; return; }
       $('imageGrid').innerHTML = results.map(img => `
         <a class="image-card" href="${esc(img.url || img.image)}" data-open-url="${esc(img.url || img.image)}" data-title="${esc(img.title || q)}">
           <img class="image-thumb" src="${esc(img.thumbnail || img.image)}" alt="${esc(img.title || q)}" loading="lazy" onerror="this.style.display='none'">
           <div class="image-info">
             <div class="image-title">${esc(img.title || q)}</div>
-            <div class="image-source">${esc(img.source || '')}${img.author ? ' Â· ' + esc(img.author) : ''}</div>
+            <div class="image-source">${esc(img.source || '')}${img.author ? ' · ' + esc(img.author) : ''}</div>
           </div>
         </a>`).join('');
       $('imageGrid').querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
@@ -380,13 +514,13 @@
 
   async function runVideoSearch(q) {
     $('videoMeta').textContent = 'Searching videos...';
-    $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">â³</div><h3>Searching...</h3></div>';
+    $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
       const r = await fetch('/api/search/videos?q=' + encodeURIComponent(q) + '&limit=18');
       const data = await r.json();
       const results = data.results || [];
-      $('videoMeta').textContent = results.length ? (results.length + ' videos Â· ' + (data.provider || '')) : (data.error || 'No videos found');
-      if (!results.length) { $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">ðŸŽ¬</div><h3>No videos found</h3><p>'+esc(data.error || 'Try another query. Configure PEXELS_API_KEY for video results.')+'</p></div>'; return; }
+      $('videoMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'videos') : (data.error || 'No videos found');
+      if (!results.length) { $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🎬</div><h3>No videos found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; return; }
       $('videoGrid').innerHTML = results.map(v => `
         <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}">
           <div class="video-thumb-wrap">
@@ -396,7 +530,7 @@
           </div>
           <div class="video-info">
             <div class="video-title">${esc(v.title || q)}</div>
-            <div class="video-meta">${esc(v.source || '')}${v.author ? ' Â· ' + esc(v.author) : ''}</div>
+            <div class="video-meta">${esc(v.source || '')}${v.author ? ' · ' + esc(v.author) : ''}</div>
           </div>
         </a>`).join('');
       $('videoGrid').querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
@@ -411,13 +545,13 @@
 
   async function runNewsSearch(q) {
     $('newsMeta').textContent = 'Searching news...';
-    $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">â³</div><h3>Searching...</h3></div>';
+    $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
       const r = await fetch('/api/search/news?q=' + encodeURIComponent(q) + '&limit=15');
       const data = await r.json();
       const results = data.results || [];
-      $('newsMeta').textContent = results.length ? (results.length + ' stories Â· ' + (data.provider || '')) : (data.error || 'No news found');
-      if (!results.length) { $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">ðŸ“°</div><h3>No news found</h3><p>Try another query.</p></div>'; return; }
+      $('newsMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'stories') : (data.error || 'No news found');
+      if (!results.length) { $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">📰</div><h3>No news found</h3><p>Try another query.</p></div>'; return; }
       $('newsList').innerHTML = results.map(n => `
         <a class="result-card" href="${esc(n.url)}" data-open-url="${esc(n.url)}">
           <div class="result-source"><span>${esc(n.source || 'News')}</span>${n.publishedAt ? `<span style="margin-left:auto;color:#7080a0">${esc(new Date(n.publishedAt).toLocaleDateString())}</span>` : ''}</div>
@@ -656,7 +790,7 @@
     const summary = document.getElementById('apiUsageSummary');
     if (!state.token) {
       summary.innerHTML = '';
-      list.innerHTML = '<div class="empty-state small"><div class="empty-icon">ðŸ”‘</div><h3>Sign in to manage API keys</h3><p>Create an account to get your free API key (1000 requests/day).</p><div style="margin-top:14px"><button class="btn-primary" id="keysSignInBtn">Sign in / Create account</button></div></div>';
+      list.innerHTML = '<div class="empty-state small"><div class="empty-icon">🔑</div><h3>Sign in to manage API keys</h3><p>Create an account to get your free API key (1000 requests/day).</p><div style="margin-top:14px"><button class="btn-primary" id="keysSignInBtn">Sign in / Create account</button></div></div>';
       document.getElementById('keysSignInBtn').addEventListener('click', openAuth);
       return;
     }
@@ -666,9 +800,9 @@
       if (r.status === 401) { state.token=''; state.user=null; localStorage.removeItem('qb_token'); localStorage.removeItem('qb_user'); setAuthUI(); return renderKeys(); }
       const data = await r.json();
       const keys = data.keys || [];
-      summary.innerHTML = '<span><strong>' + keys.length + '</strong> key(s) Â· <strong>' + (data.dailyLimit || 1000) + '</strong> requests/day per key Â· Owner key: <code>quantrexa-purav-8292</code> (unlimited)</span>';
+      summary.innerHTML = '<span><strong>' + keys.length + '</strong> key(s) · <strong>' + (data.dailyLimit || 1000) + '</strong> requests/day per key · Owner key: <code>quantrexa-purav-8292</code> (unlimited)</span>';
       if (!keys.length) {
-        list.innerHTML = '<div class="empty-state small"><div class="empty-icon">ðŸ”‘</div><h3>No API keys yet</h3><p>Create one to start using the Q Search API.</p></div>';
+        list.innerHTML = '<div class="empty-state small"><div class="empty-icon">🔑</div><h3>No API keys yet</h3><p>Create one to start using the Q Search API.</p></div>';
         return;
       }
       list.innerHTML = keys.map(k => {

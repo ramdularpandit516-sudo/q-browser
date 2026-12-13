@@ -171,369 +171,96 @@ app.delete('/api/keys/:id', authUser, async (req, res) => {
   await db.write(data);
   res.json({ ok: true });
 });
-// ---------- Search helpers ----------
-function extractJsonLd(html) {
-  return [];
-}
-async function safeFetchJson(url, opts = {}) {
-  const r = await fetch(url, { timeout: 12000, headers: { 'User-Agent': 'QBrowser/1.0 (+https://quantrexa.com)', 'Accept': 'application/json', ...(opts.headers||{}) }, ...opts });
-  if (!r.ok) throw new Error('Upstream ' + r.status);
-  return r.json();
-}
-function normalizeWeb(items) {
-  return items.map((it, i) => ({
-    position: i + 1,
-    title: it.title || '',
-    url: it.url || it.link || '',
-    snippet: it.snippet || it.description || '',
-    source: it.source || ''
-  })).filter(x => x.url);
-}
+// ---------- Search engine (parallel multi-source, see lib/search.js) ----------
+const searchEngine = require('./lib/search');
 
-// ---------- Web search (multi-source, unified) ----------
-function decodeDDGRedirect(href) {
-  try {
-    if (!href) return '';
-    if (href.startsWith('//duckduckgo.com/l/?')) {
-      const u = new URL('https:' + href);
-      const uddg = u.searchParams.get('uddg');
-      if (uddg) return decodeURIComponent(uddg);
-    }
-    if (href.startsWith('/l/?')) {
-      const u = new URL('https://duckduckgo.com' + href);
-      const uddg = u.searchParams.get('uddg');
-      if (uddg) return decodeURIComponent(uddg);
-    }
-    if (href.startsWith('http')) return href;
-  } catch (e) {}
-  return href;
-}
-function domainFromUrlSafe(u) { try { return new URL(u).hostname.replace(/^www\./,''); } catch { return ''; } }
-function decodeHtml(s){ return String(s||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim(); }
-
-function isAdUrl(u){ return /duckduckgo\.com\/y\.js|bing\.com\/aclick|ad_domain=|ad_provider=/.test(u||''); }
-async function ddgHtmlSearch(q, limit) {
-  const endpoints = [
-    { url: 'https://html.duckduckgo.com/html/', opts: { method: 'POST', body: 'q=' + encodeURIComponent(q) + '&b=&kl=us-en', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } } },
-    { url: 'https://lite.duckduckgo.com/lite/', opts: { method: 'POST', body: 'q=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } } }
-  ];
-  for (const ep of endpoints) {
-    try {
-      const r = await fetch(ep.url, {
-        timeout: 12000,
-        ...ep.opts,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,*/*',
-          ...(ep.opts.headers || {})
-        }
-      });
-      const html = await r.text();
-      const results = [];
-      const blockRe = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-      let m;
-      while ((m = blockRe.exec(html)) && results.length < limit) {
-        const url = decodeDDGRedirect(m[1]);
-        const title = decodeHtml(m[2]);
-        if (url && title && url.startsWith('http') && !isAdUrl(url)) {
-          results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
-        }
-      }
-      if (results.length === 0) {
-        const liteRe = /<a[^>]+rel="nofollow"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-        let lm;
-        while ((lm = liteRe.exec(html)) && results.length < limit) {
-          const url = decodeDDGRedirect(lm[1]);
-          const title = decodeHtml(lm[2]);
-          if (url && title && url.startsWith('http') && !isAdUrl(url) && !url.includes('duckduckgo.com')) {
-            results.push({ title, url, snippet: '', source: domainFromUrlSafe(url) });
-          }
-        }
-      }
-      const snipRe = /class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\//g;
-      let i = 0; let sm;
-      while ((sm = snipRe.exec(html)) && i < results.length) { results[i].snippet = decodeHtml(sm[1]); i++; }
-      const tdRe = /<td[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>/g;
-      let k = 0; let tm;
-      while ((tm = tdRe.exec(html)) && k < results.length) { if (!results[k].snippet) results[k].snippet = decodeHtml(tm[1]); k++; }
-      if (results.length) return results;
-    } catch (e) { /* try next */ }
-  }
-  return [];
-}
-async function webSearch(query, limit = 10) {
-  const q = String(query || '').trim();
-  if (!q) return { query: q, results: [], provider: 'qsearch' };
-
-  // 1. Google CSE (if configured)
-  const gKey = process.env.GOOGLE_CSE_KEY;
-  const gId = process.env.GOOGLE_CSE_ID;
-  if (gKey && gId) {
-    try {
-      const url = 'https://www.googleapis.com/customsearch/v1?key=' + encodeURIComponent(gKey) + '&cx=' + encodeURIComponent(gId) + '&q=' + encodeURIComponent(q) + '&num=' + Math.min(limit,10);
-      const j = await safeFetchJson(url);
-      const results = (j.items || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.displayLink || domainFromUrlSafe(it.link) }));
-      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
-    } catch (e) { /* fallback */ }
-  }
-
-  // 2. Serper.dev (if configured)
-  const serper = process.env.SERPER_API_KEY;
-  if (serper) {
-    try {
-      const r = await fetch('https://google.serper.dev/search', {
-        method: 'POST',
-        headers: { 'X-API-KEY': serper, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, num: limit }),
-        timeout: 12000
-      });
-      const j = await r.json();
-      const results = (j.organic || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.source || domainFromUrlSafe(it.link) }));
-      if (results.length) return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
-    } catch (e) { /* fallback */ }
-  }
-
-  // 3. Free multi-source aggregation (DDG HTML + DDG Instant + Wikipedia)
-  let merged = [];
-  const seen = new Set();
-    const pushUnique = (arr) => {
-    for (const it of (arr||[])) {
-      const u = (it.url || '').replace(/\/$/, '');
-      if (!u || seen.has(u)) continue;
-      seen.add(u);
-      merged.push(it);
-    }
-  };
-
-  try { pushUnique(await ddgHtmlSearch(q, limit)); } catch (e) { /* ignore */ }
-
-  try {
-    const url = 'https://api.duckduckgo.com/?q=' + encodeURIComponent(q) + '&format=json&no_redirect=1&no_html=1&skip_disambig=0';
-    const j = await safeFetchJson(url);
-    const results = [];
-    if (j.AbstractURL) {
-      results.push({ title: j.Heading || q, url: j.AbstractURL, snippet: j.AbstractText || '', source: domainFromUrlSafe(j.AbstractURL) || j.AbstractSource || '' });
-    }
-    (j.RelatedTopics || []).forEach(t => {
-      if (t.FirstURL && t.Text) {
-        results.push({ title: t.Text.split(' - ')[0].slice(0, 120), url: t.FirstURL, snippet: t.Text, source: domainFromUrlSafe(t.FirstURL) });
-      } else if (t.Topics) {
-        t.Topics.forEach(st => {
-          if (st.FirstURL && st.Text) results.push({ title: st.Text.split(' - ')[0].slice(0,120), url: st.FirstURL, snippet: st.Text, source: domainFromUrlSafe(st.FirstURL) });
-        });
-      }
-    });
-    pushUnique(results);
-  } catch (e) { /* ignore */ }
-
-  try {
-    const w = await safeFetchJson('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&srlimit=' + Math.min(limit, 8) + '&origin=*');
-    const wr = (w.query && w.query.search || []).map(s => {
-      const url = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_'));
-      return { title: s.title, url, snippet: decodeHtml(s.snippet || ''), source: 'wikipedia.org' };
-    });
-    pushUnique(wr);
-  } catch (e) { /* ignore */ }
-
-  if (merged.length) return { query: q, results: normalizeWeb(merged).slice(0, limit), provider: 'qsearch' };
-
-  // 4. Final fallback
-  try {
-    const w = await safeFetchJson('https://en.wikipedia.org/w/rest.php/v1/search/title?q=' + encodeURIComponent(q) + '&limit=' + limit);
-    const results = (w.pages || []).map(p => ({
-      title: p.title,
-      url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(p.key),
-      snippet: p.description || '',
-      source: 'wikipedia.org'
-    }));
-    return { query: q, results: normalizeWeb(results), provider: 'qsearch' };
-  } catch (e) {
-    return { query: q, results: [], provider: 'qsearch', error: 'Search temporarily unavailable. Please try again.' };
-  }
-}
-
-// ---------- Image search ----------
-async function imageSearch(query, limit = 20) {
-  const q = String(query || '').trim();
-  if (!q) return { query: q, results: [], provider: 'none' };
-  // Pexels
-  const pexels = process.env.PEXELS_API_KEY;
-  if (pexels) {
-    try {
-      const j = await safeFetchJson('https://api.pexels.com/v1/search?query=' + encodeURIComponent(q) + '&per_page=' + limit, { headers: { Authorization: pexels } });
-      const results = (j.photos || []).map(p => ({
-        title: p.alt || q,
-        url: p.url,
-        thumbnail: p.src && p.src.medium,
-        image: p.src && p.src.large2x,
-        width: p.width, height: p.height,
-        source: 'Pexels', author: p.photographer
-      }));
-      if (results.length) return { query: q, results, provider: 'qsearch' };
-    } catch (e) {}
-  }
-  // Pixabay
-  const pixabay = process.env.PIXABAY_API_KEY;
-  if (pixabay) {
-    try {
-      const j = await safeFetchJson('https://pixabay.com/api/?key=' + encodeURIComponent(pixabay) + '&q=' + encodeURIComponent(q) + '&image_type=photo&per_page=' + limit);
-      const results = (j.hits || []).map(h => ({
-        title: h.tags || q,
-        url: h.pageURL,
-        thumbnail: h.webformatURL,
-        image: h.largeImageURL,
-        width: h.imageWidth, height: h.imageHeight,
-        source: 'Pixabay', author: h.user
-      }));
-      if (results.length) return { query: q, results, provider: 'qsearch' };
-    } catch (e) {}
-  }
-  // Wikimedia Commons fallback (free, no key)
-  try {
-    const j = await safeFetchJson('https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=' + limit + '&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=400&format=json&origin=*');
-    const pages = (j.query && j.query.pages) ? Object.values(j.query.pages) : [];
-    const results = pages.filter(p => p.imageinfo && p.imageinfo[0]).map(p => {
-      const info = p.imageinfo[0];
-      return {
-        title: p.title.replace('File:', ''),
-        url: info.descriptionurl || info.url,
-        thumbnail: info.thumburl || info.url,
-        image: info.url,
-        width: info.width, height: info.height,
-        source: 'Wikimedia Commons'
-      };
-    });
-    return { query: q, results, provider: 'qsearch' };
-  } catch (e) {
-    return { query: q, results: [], provider: 'none', error: 'No image provider configured. Set PEXELS_API_KEY or PIXABAY_API_KEY.' };
-  }
-}
-
-// ---------- Video search ----------
-async function videoSearch(query, limit = 15) {
-  const q = String(query || '').trim();
-  if (!q) return { query: q, results: [], provider: 'none' };
-  const pexels = process.env.PEXELS_API_KEY;
-  if (pexels) {
-    try {
-      const j = await safeFetchJson('https://api.pexels.com/videos/search?query=' + encodeURIComponent(q) + '&per_page=' + limit, { headers: { Authorization: pexels } });
-      const results = (j.videos || []).map(v => {
-        const file = (v.video_files || []).find(f => f.quality === 'sd') || (v.video_files || [])[0] || {};
-        return { title: v.url.split('/').pop().replace(/-\d+$/, '').replace(/-/g, ' ') || q, url: v.url, thumbnail: v.image, video: file.link, duration: v.duration, width: v.width, height: v.height, source: 'Pexels', author: v.user && v.user.name };
-      });
-      if (results.length) return { query: q, results, provider: 'qsearch' };
-    } catch (e) {}
-  }
-  const pixabay = process.env.PIXABAY_API_KEY;
-  if (pixabay) {
-    try {
-      const j = await safeFetchJson('https://pixabay.com/api/videos/?key=' + encodeURIComponent(pixabay) + '&q=' + encodeURIComponent(q) + '&per_page=' + limit);
-      const results = (j.hits || []).map(h => ({
-        title: h.tags || q,
-        url: h.pageURL,
-        thumbnail: 'https://i.vimeocdn.com/video/' + h.picture_id + '_640x360.jpg',
-        video: (h.videos && h.videos.medium && h.videos.medium.url) || '',
-        duration: h.duration,
-        source: 'Pixabay', author: h.user
-      }));
-      if (results.length) return { query: q, results, provider: 'qsearch' };
-    } catch (e) {}
-  }
-  return { query: q, results: [], provider: 'none', error: 'No video provider configured. Set PEXELS_API_KEY or PIXABAY_API_KEY for video search.' };
-}
-
-// ---------- News search ----------
-async function newsSearch(query, limit = 10) {
-  const q = String(query || 'top news').trim();
-  // Google News RSS via rss2json-like public? No. Use wikipedia current events + duckduckgo.
-  try {
-    // Use DuckDuckGo news-ish via html lite is not reliable; use bing-less approach: Wikipedia news portal search
-    const j = await safeFetchJson('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(q) + '&format=json&srlimit=' + limit + '&srnamespace=0');
-    const results = (j.query && j.query.search || []).map(s => ({
-      title: s.title,
-      url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(s.title.replace(/ /g, '_')),
-      snippet: String(s.snippet || '').replace(/<[^>]+>/g, ''),
-      source: 'Wikipedia',
-      publishedAt: s.timestamp || null
-    }));
-    // also try serper news if configured
-    const serper = process.env.SERPER_API_KEY;
-    if (serper) {
-      try {
-        const r = await fetch('https://google.serper.dev/news', {
-          method: 'POST', headers: { 'X-API-KEY': serper, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ q, num: limit }), timeout: 12000
-        });
-        const sj = await r.json();
-        const n = (sj.news || []).map(it => ({ title: it.title, url: it.link, snippet: it.snippet, source: it.source, publishedAt: it.date }));
-        if (n.length) return { query: q, results: n, provider: 'qsearch' };
-      } catch (e) {}
-    }
-    return { query: q, results, provider: 'qsearch' };
-  } catch (e) {
-    return { query: q, results: [], provider: 'none', error: 'News search unavailable.' };
-  }
-}
-
-// ---------- Suggest ----------
-async function suggest(query) {
-  const q = String(query || '').trim();
-  if (!q) return [];
-  try {
-    const j = await safeFetchJson('https://duckduckgo.com/ac/?q=' + encodeURIComponent(q) + '&type=list');
-    if (Array.isArray(j)) return j.map(x => x.phrase).filter(Boolean).slice(0, 8);
-    return [];
-  } catch (e) {
-    return [];
-  }
-}
+function clampLimit(v, def, max) { const n = parseInt(v, 10); return Math.min(Number.isFinite(n) && n > 0 ? n : def, max); }
 
 // ---------- Public (browser-internal) search endpoints (no key, rate-limited) ----------
-const publicSearchLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false });
+const publicSearchLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 app.get('/api/search/web', publicSearchLimiter, async (req, res) => {
-  try { res.json(await webSearch(req.query.q, Math.min(parseInt(req.query.limit)||10, 20))); }
+  try { res.json(await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 12, 30))); }
   catch (e) { res.status(500).json({ error: 'Search failed.' }); }
 });
 app.get('/api/search/images', publicSearchLimiter, async (req, res) => {
-  try { res.json(await imageSearch(req.query.q, Math.min(parseInt(req.query.limit)||20, 40))); }
+  try { res.json(await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 24, 60))); }
   catch (e) { res.status(500).json({ error: 'Image search failed.' }); }
 });
 app.get('/api/search/videos', publicSearchLimiter, async (req, res) => {
-  try { res.json(await videoSearch(req.query.q, Math.min(parseInt(req.query.limit)||15, 30))); }
+  try { res.json(await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 18, 40))); }
   catch (e) { res.status(500).json({ error: 'Video search failed.' }); }
 });
 app.get('/api/search/news', publicSearchLimiter, async (req, res) => {
-  try { res.json(await newsSearch(req.query.q, Math.min(parseInt(req.query.limit)||10, 30))); }
+  try { res.json(await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 12, 40))); }
   catch (e) { res.status(500).json({ error: 'News search failed.' }); }
 });
 app.get('/api/search/suggest', publicSearchLimiter, async (req, res) => {
-  try { res.json({ query: req.query.q || '', suggestions: await suggest(req.query.q) }); }
+  try { res.json({ query: req.query.q || '', suggestions: await searchEngine.suggest(req.query.q) }); }
   catch (e) { res.json({ query: req.query.q || '', suggestions: [] }); }
+});
+
+// AI Overview: searches fast, reads the top websites, then summarises them
+const overviewLimiter = rateLimit({ windowMs: 60 * 1000, max: 12, standardHeaders: true, legacyHeaders: false });
+app.get('/api/search/ai-overview', overviewLimiter, async (req, res) => {
+  try { res.json(await searchEngine.aiOverview(req.query.q)); }
+  catch (e) { res.status(500).json({ error: 'AI overview failed.' }); }
+});
+
+// Deep Research: multi-step (plan -> search many queries -> read pages ->
+// follow links -> AI report). Runs as a job; poll GET /api/search/deep/:id
+const deepLimiter = rateLimit({ windowMs: 60 * 1000, max: 3, standardHeaders: true, legacyHeaders: false });
+app.post('/api/search/deep', deepLimiter, async (req, res) => {
+  try {
+    const q = String((req.body && req.body.q) || (req.body && req.body.query) || '').trim();
+    if (!q) return res.status(400).json({ error: 'Query required.' });
+    res.status(202).json(searchEngine.startDeepResearch(q));
+  } catch (e) { res.status(500).json({ error: e.message || 'Deep research failed to start.' }); }
+});
+app.get('/api/search/deep/:id', publicSearchLimiter, (req, res) => {
+  const job = searchEngine.getDeepJob(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Deep research job not found (expired?).' });
+  res.json(job);
 });
 
 // ---------- v1 API (API-key protected) ----------
 app.get('/api/v1/web', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await webSearch(req.query.q, Math.min(parseInt(req.query.limit)||10, 20)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 12, 30)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Search failed.' }); }
 });
 app.get('/api/v1/images', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await imageSearch(req.query.q, Math.min(parseInt(req.query.limit)||20, 40)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 24, 60)); data.meta = { unlimited: req.api.unlimited, usage: req.api.unlimited ? null : req.api.usage, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Image search failed.' }); }
 });
 app.get('/api/v1/videos', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await videoSearch(req.query.q, Math.min(parseInt(req.query.limit)||15, 30)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 18, 40)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Video search failed.' }); }
 });
 app.get('/api/v1/news', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await newsSearch(req.query.q, Math.min(parseInt(req.query.limit)||10, 30)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 12, 40)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'News search failed.' }); }
 });
 app.get('/api/v1/suggest', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { res.json({ query: req.query.q || '', suggestions: await suggest(req.query.q), meta: { unlimited: req.api.unlimited } }); }
+  try { res.json({ query: req.query.q || '', suggestions: await searchEngine.suggest(req.query.q), meta: { unlimited: req.api.unlimited } }); }
   catch (e) { res.json({ query: req.query.q || '', suggestions: [] }); }
 });
+app.get('/api/v1/ai-overview', apiLimiter, apiKeyAuth, async (req, res) => {
+  try { const data = await searchEngine.aiOverview(req.query.q); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  catch (e) { res.status(500).json({ error: 'AI overview failed.' }); }
+});
+app.post('/api/v1/deep', apiLimiter, apiKeyAuth, async (req, res) => {
+  try {
+    const q = String((req.body && req.body.q) || '').trim();
+    if (!q) return res.status(400).json({ error: 'Query required.' });
+    res.status(202).json(searchEngine.startDeepResearch(q));
+  } catch (e) { res.status(500).json({ error: e.message || 'Deep research failed to start.' }); }
+});
+app.get('/api/v1/deep/:id', apiLimiter, apiKeyAuth, (req, res) => {
+  const job = searchEngine.getDeepJob(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Deep research job not found (expired?).' });
+  res.json(job);
+});
 
-// ---------- AI Agent (Groq) ----------
+// ---------- AI Agent (Groq, with web-page reading) ----------
 const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
 app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   try {
@@ -546,63 +273,47 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
     }));
     if (userMsg) convo.push({ role: 'user', content: userMsg });
     if (convo.length === 0) return res.status(400).json({ error: 'Message required.' });
-    const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa). You are helpful, smart, concise, and friendly. You can help with browsing, searching, summarizing, writing, coding, answering questions, and general tasks. If asked who made you or the browser, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Keep answers clear and practical. Use markdown when helpful.' };
-    const makeBody = (model) => ({
-      model,
-      messages: [system, ...convo],
-      temperature: 0.7,
-      max_tokens: 400
-    });
-    let r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + GROQ_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify(makeBody(GROQ_MODEL))
-    });
-    let j = await r.json();
-    if (!r.ok) {
-      // fallback model if configured model unavailable
-      const fallback = 'allam-2-7b';
-      if (GROQ_MODEL !== fallback) {
-        r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + GROQ_API_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify(makeBody(fallback))
-        });
-        j = await r.json();
-        if (!r.ok) {
-          console.error('Groq error', j);
-          return res.status(500).json({ error: (j.error && j.error.message) || 'AI request failed.' });
-        }
-      } else {
-        console.error('Groq error', j);
-        return res.status(500).json({ error: (j.error && j.error.message) || 'AI request failed.' });
-      }
+
+    // If the user pasted a URL, Q Agent reads that page first and answers from it.
+    let pageContext = '';
+    const urlMatch = userMsg.match(/https?:\/\/[^\s<>"')]+/i);
+    if (urlMatch) {
+      try {
+        const page = await searchEngine.readPageText(urlMatch[0], 9000);
+        if (page && page.text) pageContext = '\n\n[Web page the user linked — ' + (page.title || urlMatch[0]) + ' (' + page.url + ')]\n' + page.text.slice(0, 12000);
+      } catch (e) { /* page unreadable: answer normally */ }
     }
-    const msg = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message : {};
-    const reply = (msg.content || msg.reasoning || '').trim();
-    res.json({ reply: reply || 'No response.', model: j.model || GROQ_MODEL });
+
+    const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa). You are helpful, smart, concise, and friendly. You can help with browsing, searching, summarizing, writing, coding, answering questions, and general tasks. If a web page is provided below, base your answer on that page and cite it. If asked who made you or the browser, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Keep answers clear and practical. Use markdown when helpful.' };
+    const out = await searchEngine.groqChat(
+      [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext }],
+      { maxTokens: pageContext ? 1200 : 700, temperature: 0.6, timeout: 30000 }
+    );
+    res.json({ reply: out.text || 'No response.', model: out.model, readUrl: pageContext ? urlMatch[0] : null });
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: 'AI request failed.' });
+    res.status(500).json({ error: (e && e.message) || 'AI request failed.' });
   }
 });
 
 // ---------- Meta / health ----------
-app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '1.0.0', time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '1.1.0', time: new Date().toISOString() }));
 app.get('/api/meta', (req, res) => {
   res.json({
     name: 'Q Browser',
-    version: '1.0.0',
+    version: '1.1.0',
     madeBy: 'Purav Raj',
     brand: 'Quantrexa',
     support: 'quantrexa.info@gamil.com',
-    features: ['web search', 'image search', 'video search', 'news search', 'suggestions', 'AI agent', 'API keys', '1000 req/day free', 'unlimited owner key'],
+    features: ['parallel multi-source web search (Bing, DuckDuckGo, Wikipedia, GitHub, HN, books, papers)', 'image search (Bing, Openverse, Wikimedia, NASA)', 'video search (Bing, Internet Archive, Wikimedia)', 'news (Google News RSS, GDELT)', 'AI overview that reads top websites', 'deep research (up to 2 min, reads 20+ pages)', 'suggestions', 'AI agent that can read any URL you paste', 'API keys', '1000 req/day free', 'unlimited owner key'],
     endpoints: {
       web: '/api/v1/web?q=your+query',
       images: '/api/v1/images?q=your+query',
       videos: '/api/v1/videos?q=your+query',
       news: '/api/v1/news?q=your+query',
-      suggest: '/api/v1/suggest?q=your+query'
+      suggest: '/api/v1/suggest?q=your+query',
+      aiOverview: '/api/v1/ai-overview?q=your+query',
+      deepResearch: 'POST /api/v1/deep {q} then poll /api/v1/deep/:id'
     }
   });
 });
@@ -615,34 +326,3 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log('Q Browser server running on port ' + PORT);
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

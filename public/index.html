@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Q Browser â€” Fast. Private. Powerful.</title>
+  <title>Q Browser — Fast. Private. Powerful.</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -227,28 +227,28 @@
 
           <div class="home-features">
             <div class="hf-card">
-              <div class="hf-icon">ðŸ”’</div>
+              <div class="hf-icon">🔒</div>
               <h3>Private & Secure</h3>
               <p>No tracking. Your history stays on your device. Built with security-first defaults.</p>
             </div>
             <div class="hf-card">
-              <div class="hf-icon">âš¡</div>
+              <div class="hf-icon">⚡</div>
               <h3>Fast & Light</h3>
               <p>Clean, modern interface that loads instantly and stays out of your way.</p>
             </div>
             <div class="hf-card">
-              <div class="hf-icon">ðŸ¤–</div>
+              <div class="hf-icon">🤖</div>
               <h3>Q Agent AI</h3>
               <p>A powerful built-in AI assistant to help you search, write, code, and more.</p>
             </div>
             <div class="hf-card">
-              <div class="hf-icon">ðŸ§©</div>
+              <div class="hf-icon">🧩</div>
               <h3>Developer API</h3>
               <p>Web, image, video & news search APIs. 1000 free requests/day per key.</p>
             </div>
           </div>
 
-          <p class="home-footer-note">Made with â¤ï¸ by <strong>Purav Raj</strong> (Quantrexa) Â· <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
+          <p class="home-footer-note">Made with ❤️ by <strong>Purav Raj</strong> (Quantrexa) · <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
         </div>
       </section>
       <!-- SEARCH RESULTS VIEW -->
@@ -261,11 +261,16 @@
               <button class="rtab" data-rtype="videos">Videos</button>
               <button class="rtab" data-rtype="news">News</button>
             </div>
-            <div class="results-meta" id="resultsMeta"></div>
+            <div class="results-head-right">
+              <div class="results-meta" id="resultsMeta"></div>
+              <button class="btn-deep" id="btnDeep" title="Q AI 20+ websites padh kar 2 minute me gehri research report banayega">🔬 Deep Research <span>~2 min</span></button>
+            </div>
           </div>
+          <div class="ai-overview" id="aiOverview" hidden></div>
+          <div class="deep-panel" id="deepPanel" hidden></div>
           <div class="results-list" id="resultsList">
             <div class="empty-state">
-              <div class="empty-icon">ðŸ”Ž</div>
+              <div class="empty-icon">🔎</div>
               <h3>Search the web</h3>
               <p>Type a query in the address bar to see results.</p>
             </div>
@@ -286,7 +291,7 @@
           </div>
           <div class="results-meta" id="imageMeta"></div>
           <div class="image-grid" id="imageGrid">
-            <div class="empty-state"><div class="empty-icon">ðŸ–¼ï¸</div><h3>Search for images</h3><p>Try "nature", "technology", "India"...</p></div>
+            <div class="empty-state"><div class="empty-icon">🖼️</div><h3>Search for images</h3><p>Try "nature", "technology", "India"...</p></div>
           </div>
         </div>
       </section>
@@ -304,7 +309,7 @@
           </div>
           <div class="results-meta" id="videoMeta"></div>
           <div class="video-grid" id="videoGrid">
-            <div class="empty-state"><div class="empty-icon">ðŸŽ¬</div><h3>Search for videos</h3><p>Try "coding", "music", "travel"...</p></div>
+            <div class="empty-state"><div class="empty-icon">🎬</div><h3>Search for videos</h3><p>Try "coding", "music", "travel"...</p></div>
           </div>
         </div>
       </section>
@@ -322,7 +327,7 @@
           </div>
           <div class="results-meta" id="newsMeta"></div>
           <div class="results-list" id="newsList">
-            <div class="empty-state"><div class="empty-icon">ðŸ“°</div><h3>Search the news</h3><p>Try "technology", "India", "sports"...</p></div>
+            <div class="empty-state"><div class="empty-icon">📰</div><h3>Search the news</h3><p>Try "technology", "India", "sports"...</p></div>
           </div>
         </div>
       </section>
@@ -403,8 +408,8 @@
 
           <div class="api-info-banner">
             <div class="aib-left">
-              <h3>ðŸš€ Q Search API</h3>
-              <p>Endpoints: <code>/api/v1/web</code> <code>/api/v1/images</code> <code>/api/v1/videos</code> <code>/api/v1/news</code> <code>/api/v1/suggest</code></p>
+              <h3>🚀 Q Search API</h3>
+              <p>Endpoints: <code>/api/v1/web</code> <code>/api/v1/images</code> <code>/api/v1/videos</code> <code>/api/v1/news</code> <code>/api/v1/suggest</code> <code>/api/v1/ai-overview</code> <code>POST /api/v1/deep</code></p>
               <p>Auth: send header <code>X-API-Key: YOUR_KEY</code>. Owner key <code>quantrexa-purav-8292</code> has unlimited access.</p>
             </div>
           </div>
@@ -412,7 +417,7 @@
           <div class="api-usage-summary" id="apiUsageSummary"></div>
 
           <div class="keys-list" id="keysList">
-            <div class="empty-state small"><div class="empty-icon">ðŸ”‘</div><h3>Sign in to manage API keys</h3><p>Create an account to get your free API key (1000 requests/day).</p></div>
+            <div class="empty-state small"><div class="empty-icon">🔑</div><h3>Sign in to manage API keys</h3><p>Create an account to get your free API key (1000 requests/day).</p></div>
           </div>
 
           <div class="code-block-card">
@@ -437,6 +442,13 @@ GET /api/v1/news?q=technology&limit=10
 
 # Suggestions
 GET /api/v1/suggest?q=how+to
+
+# AI overview (reads top websites, then summarises)
+GET /api/v1/ai-overview?q=what+is+ai
+
+# Deep research (up to ~2 min, 20+ pages) — start job, then poll
+POST /api/v1/deep   {"q": "future of AI"}
+GET /api/v1/deep/:id
 
 # Response includes meta: { unlimited, usage, limit }</pre>
           </div>
@@ -520,10 +532,10 @@ GET /api/v1/suggest?q=how+to
                 </svg>
               </div>
               <div>
-                <h4>Q Browser <span class="ver">v1.0.0</span></h4>
+                <h4>Q Browser <span class="ver">v1.1.0</span></h4>
                 <p>A fast, secure, independent personal browser by <strong>Purav Raj</strong> (Quantrexa).</p>
                 <p>Support: <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
-                <p class="muted">Built for privacy, speed, and freedom. Independent â€” no Chrome history, no tracking.</p>
+                <p class="muted">Built for privacy, speed, and freedom. Independent — no Chrome history, no tracking.</p>
               </div>
             </div>
           </div>
@@ -543,7 +555,7 @@ GET /api/v1/suggest?q=how+to
           </div>
           <div class="webview-notice" id="webviewNotice">
             <span>Some websites block embedding in web mode. For full compatibility (all websites, no Chrome history), download the Q Browser Desktop app. You can also use "Open in new tab".</span>
-            <button class="notice-dismiss" id="dismissNotice">Ã—</button>
+            <button class="notice-dismiss" id="dismissNotice">×</button>
           </div>
           <iframe id="webFrame" class="web-frame" src="about:blank" title="Web view" allow="fullscreen; autoplay; clipboard-read; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-top-navigation-by-user-activation"></iframe>
         </div>
