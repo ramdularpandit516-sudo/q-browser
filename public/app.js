@@ -24,6 +24,7 @@
     defaultZoom: '100',
     agentLang: 'auto'
   };
+  const APP_VERSION = '2.0.0';
   const state = {
     view: 'home',
     searchType: 'web',
@@ -1373,6 +1374,25 @@
   bindSelectSetting('settingZoom', 'defaultZoom', () => setZoom(parseInt(state.settings.defaultZoom, 10) || 100));
   bindSelectSetting('settingAgentLang', 'agentLang');
 
+  // ---------- What's new banner (once per version) ----------
+  function checkUpdateBanner() {
+    try {
+      if (localStorage.getItem('qb_seen_version') !== APP_VERSION) {
+        localStorage.setItem('qb_seen_version', APP_VERSION);
+        setTimeout(() => { const m = $('updateModal'); if (m) m.classList.add('show'); }, 700);
+      }
+    } catch (e) {}
+  }
+  const updateOpenSettingsBtn = $('updateOpenSettings');
+  if (updateOpenSettingsBtn) updateOpenSettingsBtn.addEventListener('click', () => {
+    closeModalById('updateModal');
+    showView('settings');
+    const sc = document.querySelector('#view-settings');
+    if (sc) sc.scrollTop = 0;
+    const content = document.getElementById('content');
+    if (content) content.scrollTop = 0;
+  });
+
   // ---------- Misc ----------
   document.getElementById('btnRefresh').addEventListener('click', () => {
     if (state.view === 'web') {
@@ -1423,6 +1443,7 @@
   // ---------- Init ----------
   function init() {
     applySettings();
+    checkUpdateBanner();
     initTabs();
     startClock();
     setAuthUI();

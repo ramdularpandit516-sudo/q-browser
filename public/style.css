@@ -899,6 +899,13 @@ body { display: flex; }
 .shortcuts-body kbd { background: #1c2942; border: 1px solid var(--line); border-bottom-width: 2px; padding: 1px 7px; border-radius: 6px; font-size: 12px; color: #fff; }
 .webview-actions .btn-ghost.small.on { background: rgba(46,230,166,0.25); border-color: rgba(46,230,166,0.6); color: #aee8cf; }
 
+/* v2.0.0: NEW badges, settings banner, changelog, sidebar version */
+.badge-new { display: inline-block; align-self: flex-start; width: fit-content; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: #0a0f1e; background: linear-gradient(135deg, #2ee6a6, #38bdf8); padding: 2px 7px; border-radius: 999px; vertical-align: middle; margin-left: 6px; margin-top: 2px; }
+.settings-new-banner { border: 1px solid rgba(46,230,166,0.45); background: linear-gradient(180deg, rgba(46,230,166,0.12), rgba(124,92,255,0.08)); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.65; color: #d7e1f5; }
+.changelog { margin: 6px 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.6; color: #cfdaee; }
+.changelog li { margin-bottom: 8px; }
+.side-version { font-size: 10.5px; color: var(--muted2); margin-top: 2px; letter-spacing: .03em; }
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }

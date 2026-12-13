@@ -82,6 +82,7 @@
         <span id="vpnLabel">Q Shield: Off</span>
       </div>
       <div class="made-by">Made by <strong>Purav Raj</strong></div>
+      <div class="side-version">Q Browser v2.0.0</div>
     </div>
   </aside>
   <!-- Main -->
@@ -477,6 +478,10 @@ GET /api/v1/deep/:id
             </div>
           </div>
 
+          <div class="settings-new-banner">
+            <strong>✨ v2.0.0 me naya hai:</strong> 🛡️ Q Proxy (VPN jaisi IP suraksha) · 🔍 100+ results + Load More · ✨ AI Overview · 📖 Reader + translate · 🎤 Voice search · 🌐 Tabs — neeche har nayi setting par <span class="badge-new">NEW</span> badge laga hai.
+          </div>
+
           <div class="settings-group">
             <h3 class="settings-group-title">Search</h3>
             <div class="setting-row">
@@ -500,7 +505,7 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Results per page</span>
+                <span class="setting-name">Results per page</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Ek baar me kitne results dikhein. Baaki "Aur results dekho" se aayenge.</span>
               </div>
               <select id="settingResultsPerPage" class="select-input">
@@ -511,14 +516,14 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">AI Overview (search ke upar)</span>
+                <span class="setting-name">AI Overview (search ke upar)</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Har search par Q AI websites padhkar pehle summary dega, Google ki tarah.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingAiOverview" checked /><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Engine buttons (DDG / Bing / Brave)</span>
+                <span class="setting-name">Engine buttons (DDG / Bing / Brave)</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">"Asli engine par kholo" buttons results ke upar dikhao.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingEngineChips" checked /><span class="toggle-slider"></span></label>
@@ -536,28 +541,28 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">🛡️ Q Proxy / Shield (VPN jaisi suraksha)</span>
+                <span class="setting-name">🛡️ Q Proxy / Shield (VPN jaisi suraksha)</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Pages Q server se load honge — websites ko tumhari real IP nahi dikhegi, aur saare links Q Browser ke andar hi khulenge. Sidebar me Q Shield dabakar apni proxy IP dekho.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingVpn" /><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">WebRTC IP-leak block</span>
+                <span class="setting-name">WebRTC IP-leak block</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Proxy pages me WebRTC band rahega, taaki real IP leak na ho.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingWebrtc" checked /><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Thumbnail proxy</span>
+                <span class="setting-name">Thumbnail proxy</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Image/video thumbnails bhi Q server se aayenge — image sites ko IP nahi jayegi.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingThumbProxy" checked /><span class="toggle-slider"></span></label>
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Tabs restore karo</span>
+                <span class="setting-name">Tabs restore karo</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Browser band karke kholne par pehle wale tabs wapas khul jayein.</span>
               </div>
               <label class="toggle"><input type="checkbox" id="settingRestoreTabs" checked /><span class="toggle-slider"></span></label>
@@ -582,7 +587,7 @@ GET /api/v1/deep/:id
             <h3 class="settings-group-title">Appearance</h3>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Accent color</span>
+                <span class="setting-name">Accent color</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Buttons aur highlights ka rang.</span>
               </div>
               <select id="settingAccent" class="select-input">
@@ -594,7 +599,7 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Font size</span>
+                <span class="setting-name">Font size</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Poore browser ke text ka size.</span>
               </div>
               <select id="settingFontSize" class="select-input">
@@ -605,7 +610,7 @@ GET /api/v1/deep/:id
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Default page zoom</span>
+                <span class="setting-name">Default page zoom</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Web pages kitne bade chhote khulein.</span>
               </div>
               <select id="settingZoom" class="select-input">
@@ -622,7 +627,7 @@ GET /api/v1/deep/:id
             <h3 class="settings-group-title">Q Agent</h3>
             <div class="setting-row">
               <div class="setting-label">
-                <span class="setting-name">Agent ki bhasha</span>
+                <span class="setting-name">Agent ki bhasha</span> <span class="badge-new">NEW</span>
                 <span class="setting-desc">Q Agent kis bhasha me jawab de. Auto = tumhari bhasha follow karega.</span>
               </div>
               <select id="settingAgentLang" class="select-input">
@@ -660,7 +665,7 @@ GET /api/v1/deep/:id
                 </svg>
               </div>
               <div>
-                <h4>Q Browser <span class="ver">v1.2.0</span></h4>
+                <h4>Q Browser <span class="ver">v2.0.0</span></h4>
                 <p>A fast, secure, independent personal browser by <strong>Purav Raj</strong> (Quantrexa).</p>
                 <p>Support: <a href="mailto:quantrexa.info@gamil.com">quantrexa.info@gamil.com</a></p>
                 <p class="muted">Built for privacy, speed, and freedom. Independent — no Chrome history, no tracking.</p>
@@ -827,6 +832,31 @@ GET /api/v1/deep/:id
   </div>
 
   <div class="ctx-menu" id="ctxMenu" hidden></div>
+
+  <!-- What's new (shown once per version) -->
+  <div class="modal-overlay" id="updateModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🎉 Q Browser v2.0.0 aaya hai!</h3>
+        <button class="icon-btn" data-close-modal="updateModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <ul class="changelog">
+          <li>🌐 <strong>Tabs</strong> — Chrome jaise tabs, sab kuch Q Browser ke andar hi khulta hai (system Chrome me nahi)</li>
+          <li>🛡️ <strong>Q Proxy / Shield</strong> — websites ko tumhari real IP nahi jayegi; sidebar me shield dabakar apni proxy IP dekho</li>
+          <li>🔍 Ek search me <strong>100+ results</strong> + "Aur results dekho", har result par website ka apna logo</li>
+          <li>✨ <strong>AI Overview pehle</strong> — websites padhkar Google jaisa jawab, phir results</li>
+          <li>📖 <strong>Reader mode</strong> + Hindi translate + 🤖 AI summary button har page par</li>
+          <li>🤖 Agent ke <strong>25 tools</strong> — weather, stocks, crypto, calculator, page padhna aur bhi</li>
+          <li>⚙️ <strong>18 settings</strong> — neeche NEW badge wale options dekho</li>
+        </ul>
+        <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+          <button class="btn-primary" id="updateOpenSettings">⚙️ Settings dekho</button>
+          <button class="btn-ghost" data-close-modal="updateModal">Samajh gaya</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
 
