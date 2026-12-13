@@ -34,7 +34,12 @@
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function domainFromUrl(u) { try { return new URL(u).hostname; } catch { return ''; } }
-  function faviconUrl(u) { const d = domainFromUrl(u); return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=32` : ''; }
+  function faviconUrl(u) { const d = domainFromUrl(u); return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64` : ''; }
+  function favHtml(u) {
+    const d = domainFromUrl(u);
+    if (!d) return '';
+    return '<span class="fav-wrap"><span class="fav-letter">' + esc(d.charAt(0).toUpperCase()) + '</span><img class="result-favicon" src="' + esc(faviconUrl(u)) + '" alt="" loading="lazy" onerror="this.remove()"></span>';
+  }
   function isLikelyUrl(input) {
     const s = input.trim();
     if (!s) return false;
@@ -252,6 +257,61 @@
   document.getElementById('webClose').addEventListener('click', () => { document.getElementById('webFrame').src = 'about:blank'; showView('home'); });
   document.getElementById('dismissNotice').addEventListener('click', () => document.getElementById('webviewNotice').classList.add('hidden'));
 
+  // ---------- Result link delegation (works for appended Load-More cards too) ----------
+  ['resultsList', 'imageGrid', 'videoGrid', 'newsList'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-open-url]');
+      if (a) { e.preventDefault(); openUrl(a.dataset.openUrl); }
+    });
+  });
+
+  // ---------- Load More (pool pagination) ----------
+  const loadState = {
+    web: { shown: 0, total: 0, pageSize: 30, loading: false },
+    images: { shown: 0, total: 0, pageSize: 40, loading: false },
+    videos: { shown: 0, total: 0, pageSize: 24, loading: false },
+    news: { shown: 0, total: 0, pageSize: 20, loading: false }
+  };
+  const META_EL = { web: 'resultsMeta', images: 'imageMeta', videos: 'videoMeta', news: 'newsMeta' };
+  const UNIT = { web: 'results', images: 'images', videos: 'videos', news: 'stories' };
+  function updateLoadMore(type, data, shownCount) {
+    const st = loadState[type]; const btn = $(type + 'LoadMore');
+    if (!st) return;
+    st.shown = shownCount;
+    st.total = (data && data.total != null) ? data.total : shownCount;
+    const hasMore = (data && data.hasMore != null) ? data.hasMore : (st.shown < st.total);
+    if (btn) {
+      btn.hidden = !hasMore;
+      btn.disabled = false;
+      if (hasMore) btn.textContent = 'Aur results dekho (' + st.shown + ' / ' + st.total + '+)';
+    }
+    const metaEl = $(META_EL[type]);
+    if (metaEl && data && (data.sourcesUsed || data.timeMs != null)) metaEl.textContent = fmtSearchMeta(shownCount, data, UNIT[type]);
+  }
+  async function loadMore(type) {
+    const st = loadState[type];
+    if (!st || st.loading || !state.lastQuery) return;
+    st.loading = true;
+    const btn = $(type + 'LoadMore');
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading mazeed results…'; }
+    try {
+      const r = await fetch('/api/search/' + type + '?q=' + encodeURIComponent(state.lastQuery) + '&limit=' + st.pageSize + '&offset=' + st.shown);
+      const data = await r.json();
+      const results = data.results || [];
+      if (!results.length && st.shown === 0) { updateLoadMore(type, data, 0); return; }
+      if (type === 'web') appendWebResults(results);
+      else if (type === 'images') appendImageCards(results, state.lastQuery);
+      else if (type === 'videos') appendVideoCards(results, state.lastQuery);
+      else if (type === 'news') appendNewsCards(results);
+      updateLoadMore(type, data, st.shown + results.length);
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Dobara try karo'; }
+    }
+    st.loading = false;
+  }
+  ['web', 'images', 'videos', 'news'].forEach(t => { const b = $(t + 'LoadMore'); if (b) b.addEventListener('click', () => loadMore(t)); });
+
   // ---------- Search ----------
   function syncSearchTabs() {
     $$('.stab').forEach(b => b.classList.toggle('active', b.dataset.stype === state.searchType));
@@ -311,11 +371,11 @@
     resultsMeta.textContent = 'Searching...';
     resultsList.innerHTML = skeletonCards(5);
     resetAiPanels();
+    loadAiOverview(q); // Google-style: AI overview generation starts FIRST, results render below when ready
     try {
-      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=12');
+      const r = await fetch('/api/search/web?q=' + encodeURIComponent(q) + '&limit=30');
       const data = await r.json();
       renderWebResults(data.results || [], data);
-      if ((data.results || []).length) loadAiOverview(q);
     } catch (e) {
       resultsMeta.textContent = '';
       resultsList.innerHTML = errorState('Search failed. Please try again.');
@@ -329,10 +389,11 @@
   }
   function errorState(msg) { return '<div class="empty-state"><div class="empty-icon">⚠️</div><h3>Something went wrong</h3><p>'+esc(msg)+'</p></div>'; }
 
-  const KIND_LABELS = { encyclopedia: 'Wikipedia', code: 'Code', discussion: 'Discussion', qa: 'Q&A', book: 'Book', paper: 'Paper', news: 'News', image: 'Image', video: 'Video' };
+  const KIND_LABELS = { encyclopedia: 'Wikipedia', code: 'Code', discussion: 'Discussion', qa: 'Q&A', book: 'Book', paper: 'Paper', news: 'News', image: 'Image', video: 'Video', audio: 'Music', podcast: 'Podcast', movie: 'Movie', document: 'Document' };
   function fmtSearchMeta(count, data, unit) {
     const parts = [];
-    if (count) parts.push(count + ' ' + (unit || 'results'));
+    if (data && data.total != null && data.total > count) parts.push(count + ' / ' + data.total + '+ ' + (unit || 'results'));
+    else if (count) parts.push(count + ' ' + (unit || 'results'));
     if (data && data.timeMs != null) parts.push((data.cached ? 'cached · ' : '') + (data.timeMs >= 1000 ? (data.timeMs / 1000).toFixed(1) + 's' : Math.max(1, Math.round(data.timeMs)) + 'ms'));
     if (data && data.sourcesUsed && data.sourcesUsed.length) parts.push(data.sourcesUsed.join(', '));
     return parts.join(' · ');
@@ -359,35 +420,37 @@
     return html;
   }
 
+  function webCardHtml(r) {
+    const u = r.url || '#';
+    const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>'
+      : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
+    const date = r.publishedAt ? '<span class="result-date">' + esc(new Date(r.publishedAt).toLocaleDateString()) + '</span>' : '';
+    const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(r.thumbnail) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+    return `
+      <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}">
+        <div class="result-source">${favHtml(u)}<span>${esc(r.source || domainFromUrl(u))}</span>${badge}${date}</div>
+        <div class="result-body">
+          <div class="result-text">
+            <div class="result-title">${esc(r.title || u)}</div>
+            <p class="result-snippet">${esc(r.snippet || '')}</p>
+            <div class="result-url">${esc(u)}</div>
+          </div>
+          ${thumb}
+        </div>
+      </a>`;
+  }
+  function appendWebResults(results) {
+    if (results.length) resultsList.insertAdjacentHTML('beforeend', results.map(webCardHtml).join(''));
+  }
   function renderWebResults(results, data) {
     resultsMeta.textContent = fmtSearchMeta(results.length, data, 'results');
     if (!results.length) {
-      resultsList.innerHTML = '<div class="empty-state"><div class="empty-icon">🔎</div><h3>No results found</h3><p>Try a different query — Q searches Bing, DuckDuckGo, Wikipedia, GitHub, news, books aur papers sab ek saath.</p></div>';
+      resultsList.innerHTML = '<div class="empty-state"><div class="empty-icon">🔎</div><h3>No results found</h3><p>Try a different query — Q searches Bing, DuckDuckGo, Marginalia, Wikipedia, GitHub, news, books aur papers sab ek saath.</p></div>';
+      updateLoadMore('web', data, 0);
       return;
     }
-    resultsList.innerHTML = results.map(r => {
-      const u = r.url || '#';
-      const fav = faviconUrl(u);
-      const badge = (r.kind && r.kind !== 'web' && KIND_LABELS[r.kind]) ? '<span class="result-badge">' + esc(KIND_LABELS[r.kind]) + '</span>'
-        : (r.kind === 'news' ? '<span class="result-badge">News</span>' : '');
-      const date = r.publishedAt ? '<span class="result-date">' + esc(new Date(r.publishedAt).toLocaleDateString()) + '</span>' : '';
-      const thumb = r.thumbnail ? '<img class="result-thumb" src="' + esc(r.thumbnail) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
-      return `
-        <a class="result-card" href="${esc(u)}" data-open-url="${esc(u)}" data-title="${esc(r.title || u)}">
-          <div class="result-source">${fav ? `<img class="result-favicon" src="${esc(fav)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}<span>${esc(r.source || domainFromUrl(u))}</span>${badge}${date}</div>
-          <div class="result-body">
-            <div class="result-text">
-              <div class="result-title">${esc(r.title || u)}</div>
-              <p class="result-snippet">${esc(r.snippet || '')}</p>
-              <div class="result-url">${esc(u)}</div>
-            </div>
-            ${thumb}
-          </div>
-        </a>`;
-    }).join('');
-    resultsList.querySelectorAll('[data-open-url]').forEach(a => {
-      a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); });
-    });
+    resultsList.innerHTML = results.map(webCardHtml).join('');
+    updateLoadMore('web', data, results.length);
   }
 
   // ---------- AI Overview (reads top websites, then summarises) ----------
@@ -486,24 +549,30 @@
     if (btn) btn.disabled = false;
   }
 
+  function imageCardHtml(img, q) {
+    return `
+      <a class="image-card" href="${esc(img.url || img.image)}" data-open-url="${esc(img.url || img.image)}" data-title="${esc(img.title || q)}">
+        <img class="image-thumb" src="${esc(img.thumbnail || img.image)}" alt="${esc(img.title || q)}" loading="lazy" onerror="this.style.display='none'">
+        <div class="image-info">
+          <div class="image-title">${esc(img.title || q)}</div>
+          <div class="image-source">${favHtml(img.url || img.image)}<span>${esc(img.source || '')}${img.author ? ' · ' + esc(img.author) : ''}</span></div>
+        </div>
+      </a>`;
+  }
+  function appendImageCards(results, q) {
+    if (results.length) $('imageGrid').insertAdjacentHTML('beforeend', results.map(img => imageCardHtml(img, q)).join(''));
+  }
   async function runImageSearch(q) {
     $('imageMeta').textContent = 'Searching images...';
     $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
-      const r = await fetch('/api/search/images?q=' + encodeURIComponent(q) + '&limit=24');
+      const r = await fetch('/api/search/images?q=' + encodeURIComponent(q) + '&limit=40');
       const data = await r.json();
       const results = data.results || [];
       $('imageMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'images') : (data.error || 'No images found');
-      if (!results.length) { $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🖼️</div><h3>No images found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; return; }
-      $('imageGrid').innerHTML = results.map(img => `
-        <a class="image-card" href="${esc(img.url || img.image)}" data-open-url="${esc(img.url || img.image)}" data-title="${esc(img.title || q)}">
-          <img class="image-thumb" src="${esc(img.thumbnail || img.image)}" alt="${esc(img.title || q)}" loading="lazy" onerror="this.style.display='none'">
-          <div class="image-info">
-            <div class="image-title">${esc(img.title || q)}</div>
-            <div class="image-source">${esc(img.source || '')}${img.author ? ' · ' + esc(img.author) : ''}</div>
-          </div>
-        </a>`).join('');
-      $('imageGrid').querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
+      if (!results.length) { $('imageGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🖼️</div><h3>No images found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; updateLoadMore('images', data, 0); return; }
+      $('imageGrid').innerHTML = results.map(img => imageCardHtml(img, q)).join('');
+      updateLoadMore('images', data, results.length);
     } catch (e) {
       $('imageMeta').textContent = '';
       $('imageGrid').innerHTML = errorState('Image search failed.');
@@ -512,28 +581,34 @@
   $('imageSearchBtn').addEventListener('click', () => { const q = $('imageSearchInput').value.trim(); if(q){ state.lastQuery=q; addressInput.value=q; runImageSearch(q); addHistory({title:q,query:q,type:'images'});} });
   $('imageSearchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('imageSearchBtn').click(); }});
 
+  function videoCardHtml(v, q) {
+    return `
+      <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}">
+        <div class="video-thumb-wrap">
+          ${v.thumbnail ? `<img class="video-thumb" src="${esc(v.thumbnail)}" alt="${esc(v.title||q)}" loading="lazy" onerror="this.style.display='none'">` : ''}
+          <div class="video-play"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></span></div>
+          ${v.duration ? `<span class="video-duration">${esc(formatDur(v.duration))}</span>` : ''}
+        </div>
+        <div class="video-info">
+          <div class="video-title">${esc(v.title || q)}</div>
+          <div class="video-meta">${favHtml(v.url)}<span>${esc(v.source || '')}${v.author ? ' · ' + esc(v.author) : ''}</span></div>
+        </div>
+      </a>`;
+  }
+  function appendVideoCards(results, q) {
+    if (results.length) $('videoGrid').insertAdjacentHTML('beforeend', results.map(v => videoCardHtml(v, q)).join(''));
+  }
   async function runVideoSearch(q) {
     $('videoMeta').textContent = 'Searching videos...';
     $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
-      const r = await fetch('/api/search/videos?q=' + encodeURIComponent(q) + '&limit=18');
+      const r = await fetch('/api/search/videos?q=' + encodeURIComponent(q) + '&limit=24');
       const data = await r.json();
       const results = data.results || [];
       $('videoMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'videos') : (data.error || 'No videos found');
-      if (!results.length) { $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🎬</div><h3>No videos found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; return; }
-      $('videoGrid').innerHTML = results.map(v => `
-        <a class="video-card" href="${esc(v.url)}" data-open-url="${esc(v.url)}">
-          <div class="video-thumb-wrap">
-            ${v.thumbnail ? `<img class="video-thumb" src="${esc(v.thumbnail)}" alt="${esc(v.title||q)}" loading="lazy" onerror="this.style.display='none'">` : ''}
-            <div class="video-play"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></span></div>
-            ${v.duration ? `<span class="video-duration">${esc(formatDur(v.duration))}</span>` : ''}
-          </div>
-          <div class="video-info">
-            <div class="video-title">${esc(v.title || q)}</div>
-            <div class="video-meta">${esc(v.source || '')}${v.author ? ' · ' + esc(v.author) : ''}</div>
-          </div>
-        </a>`).join('');
-      $('videoGrid').querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
+      if (!results.length) { $('videoGrid').innerHTML = '<div class="empty-state"><div class="empty-icon">🎬</div><h3>No videos found</h3><p>'+esc(data.error || 'Try another query.')+'</p></div>'; updateLoadMore('videos', data, 0); return; }
+      $('videoGrid').innerHTML = results.map(v => videoCardHtml(v, q)).join('');
+      updateLoadMore('videos', data, results.length);
     } catch (e) {
       $('videoMeta').textContent = '';
       $('videoGrid').innerHTML = errorState('Video search failed.');
@@ -543,23 +618,29 @@
   $('videoSearchBtn').addEventListener('click', () => { const q = $('videoSearchInput').value.trim(); if(q){ state.lastQuery=q; addressInput.value=q; runVideoSearch(q); addHistory({title:q,query:q,type:'videos'});} });
   $('videoSearchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('videoSearchBtn').click(); }});
 
+  function newsCardHtml(n) {
+    return `
+      <a class="result-card" href="${esc(n.url)}" data-open-url="${esc(n.url)}">
+        <div class="result-source">${favHtml(n.url)}<span>${esc(n.source || 'News')}</span>${n.publishedAt ? `<span style="margin-left:auto;color:#7080a0">${esc(new Date(n.publishedAt).toLocaleDateString())}</span>` : ''}</div>
+        <div class="result-title">${esc(n.title || '')}</div>
+        <p class="result-snippet">${esc(n.snippet || '')}</p>
+        <div class="result-url">${esc(n.url || '')}</div>
+      </a>`;
+  }
+  function appendNewsCards(results) {
+    if (results.length) $('newsList').insertAdjacentHTML('beforeend', results.map(newsCardHtml).join(''));
+  }
   async function runNewsSearch(q) {
     $('newsMeta').textContent = 'Searching news...';
     $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Searching...</h3></div>';
     try {
-      const r = await fetch('/api/search/news?q=' + encodeURIComponent(q) + '&limit=15');
+      const r = await fetch('/api/search/news?q=' + encodeURIComponent(q) + '&limit=20');
       const data = await r.json();
       const results = data.results || [];
       $('newsMeta').textContent = results.length ? fmtSearchMeta(results.length, data, 'stories') : (data.error || 'No news found');
-      if (!results.length) { $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">📰</div><h3>No news found</h3><p>Try another query.</p></div>'; return; }
-      $('newsList').innerHTML = results.map(n => `
-        <a class="result-card" href="${esc(n.url)}" data-open-url="${esc(n.url)}">
-          <div class="result-source"><span>${esc(n.source || 'News')}</span>${n.publishedAt ? `<span style="margin-left:auto;color:#7080a0">${esc(new Date(n.publishedAt).toLocaleDateString())}</span>` : ''}</div>
-          <div class="result-title">${esc(n.title || '')}</div>
-          <p class="result-snippet">${esc(n.snippet || '')}</p>
-          <div class="result-url">${esc(n.url || '')}</div>
-        </a>`).join('');
-      $('newsList').querySelectorAll('[data-open-url]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); openUrl(a.dataset.openUrl); }));
+      if (!results.length) { $('newsList').innerHTML = '<div class="empty-state"><div class="empty-icon">📰</div><h3>No news found</h3><p>Try another query.</p></div>'; updateLoadMore('news', data, 0); return; }
+      $('newsList').innerHTML = results.map(newsCardHtml).join('');
+      updateLoadMore('news', data, results.length);
     } catch (e) {
       $('newsMeta').textContent = '';
       $('newsList').innerHTML = errorState('News search failed.');
@@ -684,6 +765,13 @@
       }
       const reply = data.reply || 'No response.';
       appendAiMessage('assistant', reply);
+      if (data.toolsUsed && data.toolsUsed.length) {
+        const chips = document.createElement('div');
+        chips.className = 'tool-chips';
+        chips.innerHTML = '<span class="tool-chips-label">🛠 Tools used:</span>' + data.toolsUsed.map(t => '<span class="tool-chip">' + esc(t) + '</span>').join('');
+        wrap.appendChild(chips);
+        wrap.scrollTop = wrap.scrollHeight;
+      }
       state.aiMessages.push({ role: 'assistant', content: reply });
     } catch (e) {
       typing.remove();

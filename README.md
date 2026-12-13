@@ -6,12 +6,17 @@ A fast, secure, independent personal browser + search engine web app by **Purav 
 
 ## Features
 - **Independent browser experience** (no Chrome history, no external browser history) — history/bookmarks stored locally on your device
-- **Parallel multi-source search (no key needed, ~1–3s):** Bing, DuckDuckGo
-  (Lite + HTML), Wikipedia (with extracts + thumbnails), GitHub, Hacker News,
-  Open Library books, Stack Overflow, OpenAlex papers, DDG Instant — sab ek
-  saath query hote hain, results rank-fuse + de-dupe hokar "pura format" me
-  aate hain (badges: Code / Book / Paper / Q&A…). Repeat searches 10-min cache
-  se~instant. Ek source down/bot-wall ho to baaki results dete rehte hain
+- **Parallel multi-source search (fully independent, NO API key needed, ~1–4s):**
+  Bing (3 pages), DuckDuckGo (Lite + HTML), Marginalia, Wikipedia + Wikidata,
+  GitHub, GitLab, Hacker News, Stack Overflow, Open Library + Google Books,
+  OpenAlex + Crossref + arXiv papers, Internet Archive texts, iTunes
+  (music/podcast/movie), DDG Instant — 18+ services ek saath query hoti hain.
+  Ek search **pool** banata hai (150–300 unique results, 10-min cache);
+  `limit`/`offset` se pages milte hain aur UI me "Aur results dekho" button
+  hai. Har result card par usi website ka **apna logo (favicon)** hota hai
+  (fallback: domain ka letter), source badge (Code/Book/Paper/Music…),
+  thumbnail aur date jab available ho. Optional keys (`BRAVE_SEARCH_API_KEY`
+  etc.) sirf bonus hain — bina key sab chalta hai
 - **Image search:** Bing Images, Openverse, Wikimedia Commons, NASA (+ Pexels/Pixabay if keys set)
 - **Video search:** YouTube (Piped), Bing Videos, Dailymotion, Internet Archive, Wikimedia Commons
 - **News:** Google News RSS + Hacker News (+ Serper if key set) — real newspapers, Wikipedia nahi
@@ -20,8 +25,15 @@ A fast, secure, independent personal browser + search engine web app by **Purav 
 - **Deep Research (🔬 button, up to ~2 min):** 5 sub-queries plan karke poora
   web khangaalta hai, 20+ websites padhta hai, andar ke links follow karta
   hai, phir cited report banata hai (progress live dikhta hai)
-- **Q Agent** — built-in AI assistant (Groq-powered); message me koi URL
-  paste karo to woh page padh kar jawab deta hai
+- **Q Agent with 25 tools** — built-in AI agent (Groq tool-calling) jiske paas
+  25 powerful tools hain: web/image/video/news search, read_url, deep_research,
+  suggestions, Wikipedia, GitHub, GitLab, Hacker News, Stack Overflow, books,
+  papers, Internet Archive, TV shows, music/podcasts, weather (Open-Meteo),
+  stock_quote (Yahoo Finance), crypto_price (CoinGecko), translate (MyMemory),
+  rss_reader, url_info, calculator, current_datetime. Agent khud sahi tool
+  chun kar real data laata hai (UI me "Tools used" chips dikhte hain);
+  message me URL paste karo to page padh kar jawab deta hai. Tool loop fail
+  ho to plain chat fallback
 - **Developer Search API** (`/api/v1/*`) with API keys
   - **1000 requests/day** per user API key
   - **Owner key `quantrexa-purav-8292`** = unlimited requests
@@ -49,6 +61,9 @@ GET /api/v1/news?q=technology&limit=10
 
 # Suggestions
 GET /api/v1/suggest?q=how+to
+
+# Pagination (pool of 150-300 results per query, cached 10 min)
+GET /api/v1/web?q=india&limit=30&offset=30
 
 # AI overview (reads the top websites, then summarises)
 GET /api/v1/ai-overview?q=what+is+ai
@@ -80,13 +95,16 @@ See `.env.example`. Important ones:
 - `GROQ_API_KEY` — Groq API key for Q Agent (required for AI)
 - `JWT_SECRET` — long random secret for auth tokens
 - `OWNER_API_KEY` — owner unlimited key (default: `quantrexa-purav-8292`)
-- Search works **without any key** (open sources above). Optional boosters:
+- Search and all 25 agent tools work **without any API key** (open sources
+  above). Optional key boosters only if you ever want them:
   `GOOGLE_CSE_KEY`+`GOOGLE_CSE_ID`, `SERPER_API_KEY`, `BRAVE_SEARCH_API_KEY`,
   `TAVILY_API_KEY` (web/news), `PEXELS_API_KEY` / `PIXABAY_API_KEY` (rich media)
 - `PIPED_INSTANCES` — comma-separated Piped API base URLs for YouTube video
   search (default: `https://api.piped.private.coffee`)
 - `SEARXNG_INSTANCES` — optional comma-separated SearXNG bases with JSON on
 - `SEARCH_DEADLINE_MS` — fast-search parallel deadline (default 3500)
+- Core frontend files (`index.html`, `app.js`, `sw.js`) are served with
+  `Cache-Control: no-cache` so installed PWAs always update immediately
 
 ## Deploy on Render
 

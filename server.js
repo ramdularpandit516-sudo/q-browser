@@ -32,10 +32,14 @@ app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// static
+// static — core app files always revalidate so updates (and emoji fixes)
+// reach every installed PWA immediately instead of sitting in SW cache
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '1h',
-  etag: true
+  etag: true,
+  setHeaders(res, filePath) {
+    if (/\.(html|js|css|webmanifest)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+  }
 }));
 
 // ---------- helpers ----------
@@ -173,25 +177,27 @@ app.delete('/api/keys/:id', authUser, async (req, res) => {
 });
 // ---------- Search engine (parallel multi-source, see lib/search.js) ----------
 const searchEngine = require('./lib/search');
+const agentTools = require('./lib/tools');
 
 function clampLimit(v, def, max) { const n = parseInt(v, 10); return Math.min(Number.isFinite(n) && n > 0 ? n : def, max); }
+function clampOffset(v) { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? Math.min(n, 2000) : 0; }
 
 // ---------- Public (browser-internal) search endpoints (no key, rate-limited) ----------
 const publicSearchLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 app.get('/api/search/web', publicSearchLimiter, async (req, res) => {
-  try { res.json(await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 12, 30))); }
+  try { res.json(await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 30, 100), clampOffset(req.query.offset))); }
   catch (e) { res.status(500).json({ error: 'Search failed.' }); }
 });
 app.get('/api/search/images', publicSearchLimiter, async (req, res) => {
-  try { res.json(await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 24, 60))); }
+  try { res.json(await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 40, 100), clampOffset(req.query.offset))); }
   catch (e) { res.status(500).json({ error: 'Image search failed.' }); }
 });
 app.get('/api/search/videos', publicSearchLimiter, async (req, res) => {
-  try { res.json(await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 18, 40))); }
+  try { res.json(await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 24, 100), clampOffset(req.query.offset))); }
   catch (e) { res.status(500).json({ error: 'Video search failed.' }); }
 });
 app.get('/api/search/news', publicSearchLimiter, async (req, res) => {
-  try { res.json(await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 12, 40))); }
+  try { res.json(await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 20, 100), clampOffset(req.query.offset))); }
   catch (e) { res.status(500).json({ error: 'News search failed.' }); }
 });
 app.get('/api/search/suggest', publicSearchLimiter, async (req, res) => {
@@ -224,19 +230,19 @@ app.get('/api/search/deep/:id', publicSearchLimiter, (req, res) => {
 
 // ---------- v1 API (API-key protected) ----------
 app.get('/api/v1/web', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 12, 30)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.webSearch(req.query.q, clampLimit(req.query.limit, 30, 100), clampOffset(req.query.offset)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Search failed.' }); }
 });
 app.get('/api/v1/images', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 24, 60)); data.meta = { unlimited: req.api.unlimited, usage: req.api.unlimited ? null : req.api.usage, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.imageSearch(req.query.q, clampLimit(req.query.limit, 40, 100), clampOffset(req.query.offset)); data.meta = { unlimited: req.api.unlimited, usage: req.api.unlimited ? null : req.api.usage, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Image search failed.' }); }
 });
 app.get('/api/v1/videos', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 18, 40)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.videoSearch(req.query.q, clampLimit(req.query.limit, 24, 100), clampOffset(req.query.offset)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'Video search failed.' }); }
 });
 app.get('/api/v1/news', apiLimiter, apiKeyAuth, async (req, res) => {
-  try { const data = await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 12, 40)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
+  try { const data = await searchEngine.newsSearch(req.query.q, clampLimit(req.query.limit, 20, 100), clampOffset(req.query.offset)); data.meta = { unlimited: req.api.unlimited, usage: req.api.usage || null, limit: req.api.limit || null }; res.json(data); }
   catch (e) { res.status(500).json({ error: 'News search failed.' }); }
 });
 app.get('/api/v1/suggest', apiLimiter, apiKeyAuth, async (req, res) => {
@@ -284,12 +290,17 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
       } catch (e) { /* page unreadable: answer normally */ }
     }
 
-    const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa). You are helpful, smart, concise, and friendly. You can help with browsing, searching, summarizing, writing, coding, answering questions, and general tasks. If a web page is provided below, base your answer on that page and cite it. If asked who made you or the browser, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Keep answers clear and practical. Use markdown when helpful.' };
-    const out = await searchEngine.groqChat(
-      [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext }],
-      { maxTokens: pageContext ? 1200 : 700, temperature: 0.6, timeout: 30000 }
-    );
-    res.json({ reply: out.text || 'No response.', model: out.model, readUrl: pageContext ? urlMatch[0] : null });
+    const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa), with 25 powerful tools (web/image/video/news search, read_url, deep_research, wikipedia, github, gitlab, hackernews, stackoverflow, books, papers, internet archive, tv shows, music/podcasts, weather, stock_quote, crypto_price, translate, rss_reader, url_info, calculator, current_datetime, search_suggestions). Rules: for any current fact, price, weather, news or calculation, CALL the matching tool first — never guess numbers, dates or prices. For simple greetings/chat, answer directly without tools. If a web page is provided below, base your answer on it and cite it. Answer in the same language as the user (Hinglish/Hindi mix is fine). Be helpful, smart, concise. If asked who made you, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Use markdown when helpful.' };
+    const fullConvo = [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext }];
+    let out, toolsUsed = [];
+    try {
+      out = await agentTools.runAgentWithTools(fullConvo);
+      toolsUsed = out.toolsUsed || [];
+    } catch (toolErr) {
+      console.error('agent tools failed, falling back to plain chat:', toolErr.message);
+      out = await searchEngine.groqChat(fullConvo, { maxTokens: pageContext ? 1200 : 700, temperature: 0.6, timeout: 30000 });
+    }
+    res.json({ reply: out.text || 'No response.', model: out.model, readUrl: pageContext ? urlMatch[0] : null, toolsUsed, toolsCount: agentTools.TOOL_NAMES.length });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: (e && e.message) || 'AI request failed.' });
@@ -297,15 +308,15 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
 });
 
 // ---------- Meta / health ----------
-app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '1.1.0', time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '1.2.0', time: new Date().toISOString() }));
 app.get('/api/meta', (req, res) => {
   res.json({
     name: 'Q Browser',
-    version: '1.1.0',
+    version: '1.2.0',
     madeBy: 'Purav Raj',
     brand: 'Quantrexa',
     support: 'quantrexa.info@gamil.com',
-    features: ['parallel multi-source web search (Bing, DuckDuckGo, Wikipedia, GitHub, HN, books, papers)', 'image search (Bing, Openverse, Wikimedia, NASA)', 'video search (Bing, Internet Archive, Wikimedia)', 'news (Google News RSS, GDELT)', 'AI overview that reads top websites', 'deep research (up to 2 min, reads 20+ pages)', 'suggestions', 'AI agent that can read any URL you paste', 'API keys', '1000 req/day free', 'unlimited owner key'],
+    features: ['parallel multi-source web search (18+ no-key services: Bing, DuckDuckGo, Marginalia, Wikipedia, Wikidata, GitHub, GitLab, HN, Stack Overflow, Open Library, OpenAlex, Crossref, arXiv, Google Books, Internet Archive, iTunes)', 'hundreds of results per query with offset pagination (limit+offset params)', 'image search (Bing, Openverse, Wikimedia, NASA)', 'video search (YouTube, Bing, Dailymotion, Internet Archive, Wikimedia)', 'news (Google News RSS, Hacker News)', 'AI overview that reads top websites (shown first, like Google AI)', 'deep research (up to 2 min, reads 20+ pages)', 'suggestions', 'Q Agent with 25 tools (search, read_url, weather, stocks, crypto, translate, calculator, rss, deep research...) and URL reading', 'API keys', '1000 req/day free', 'unlimited owner key'],
     endpoints: {
       web: '/api/v1/web?q=your+query',
       images: '/api/v1/images?q=your+query',
