@@ -19,4 +19,23 @@
         value: quantrexa-purav-8292
       - key: OWNER_EMAIL
         value: quantrexa.info@gamil.com
+  # Q Browser's own independent metasearch (SearXNG) — no API key, aggregates
+  # Bing/DuckDuckGo/Brave/Mojeek/Wikipedia etc. q-browser server queries it
+  # via SEARXNG_INSTANCES (defaults to https://q-searxng.onrender.com).
+  # Create it once from the Render dashboard: New + -> Web Service -> Docker
+  # image from this repo path searxng-service/Dockerfile, or sync blueprint.
+  - type: web
+    name: q-searxng
+    env: docker
+    plan: free
+    dockerfilePath: ./searxng-service/Dockerfile
+    dockerContext: ./searxng-service
+    healthCheckPath: /healthz
+    envVars:
+      - key: SEARXNG_BASE_URL
+        value: https://q-searxng.onrender.com
+      - key: SEARXNG_PORT
+        value: "10000"
+      - key: SEARXNG_SECRET
+        generateValue: true
 

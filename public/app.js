@@ -266,6 +266,12 @@
     });
   });
 
+  const engineChipsEl = $('engineChips');
+  if (engineChipsEl) engineChipsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-engine]');
+    if (b && state.lastQuery) openUrl(b.dataset.engine + encodeURIComponent(state.lastQuery));
+  });
+
   // ---------- Load More (pool pagination) ----------
   const loadState = {
     web: { shown: 0, total: 0, pageSize: 30, loading: false },
@@ -450,6 +456,7 @@
       return;
     }
     resultsList.innerHTML = results.map(webCardHtml).join('');
+    const ec2 = $('engineChips'); if (ec2) ec2.hidden = false;
     updateLoadMore('web', data, results.length);
   }
 
@@ -459,6 +466,7 @@
     overviewSeq++;
     const ov = $('aiOverview'); if (ov) { ov.hidden = true; ov.innerHTML = ''; }
     const dp = $('deepPanel'); if (dp) { dp.hidden = true; dp.innerHTML = ''; }
+    const ec = $('engineChips'); if (ec) ec.hidden = true;
     const btn = $('btnDeep'); if (btn) btn.disabled = false;
     if (window.__qbDeepTimer) { clearInterval(window.__qbDeepTimer); window.__qbDeepTimer = null; }
   }

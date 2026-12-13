@@ -1,0 +1,30 @@
+# Q SearXNG — Q Browser's own independent metasearch service (no API keys).
+# Aggregates Bing, DuckDuckGo, Brave, Mojeek, Wikipedia and more under one
+# JSON endpoint that lib/search.js queries in parallel with all other sources.
+use_default_settings: true
+
+general:
+  instance_name: "Q SearXNG"
+  debug: false
+
+server:
+  port: 10000
+  bind_address: "0.0.0.0"
+  base_url: "https://q-searxng.onrender.com/"
+  secret_key: "placeholder-replaced-by-SEARXNG_SECRET-env"
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "en"
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 3.0
+  max_request_timeout: 10.0
+  pool_connections: 100
+  pool_maxsize: 20

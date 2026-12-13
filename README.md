@@ -105,6 +105,17 @@ See `.env.example`. Important ones:
 - `SEARCH_DEADLINE_MS` — fast-search parallel deadline (default 3500)
 - Core frontend files (`index.html`, `app.js`, `sw.js`) are served with
   `Cache-Control: no-cache` so installed PWAs always update immediately
+- DuckDuckGo (Lite + HTML + Videos v.js) and Bing (3 pages + in.bing.com)
+  are queried with real session cookies, which behaves far more like a
+  browser visit. Search page also has one-click "Asli engine par kholo"
+  chips (DuckDuckGo / Bing-Edge / Brave / DDG-noJS) that open the real
+  engine inside the Q webview
+- **Self-hosted SearXNG (`searxng-service/`)**: Render blueprint includes a
+  `q-searxng` Docker service (JSON format on, limiter off). Create it once
+  (dashboard: New Web Service -> Docker, repo path `searxng-service/`),
+  then set `SEARXNG_INSTANCES=https://q-searxng.onrender.com` on the
+  q-browser service — server automatically uses it (it also defaults to
+  that URL, so it starts working as soon as the service exists)
 
 ## Deploy on Render
 
