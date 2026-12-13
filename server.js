@@ -292,13 +292,40 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
 
     const system = { role: 'system', content: 'You are Q Agent, the built-in AI assistant of Q Browser made by Purav Raj (Quantrexa), with 25 powerful tools (web/image/video/news search, read_url, deep_research, wikipedia, github, gitlab, hackernews, stackoverflow, books, papers, internet archive, tv shows, music/podcasts, weather, stock_quote, crypto_price, translate, rss_reader, url_info, calculator, current_datetime, search_suggestions). Rules: for any current fact, price, weather, news or calculation, CALL the matching tool first — never guess numbers, dates or prices. For simple greetings/chat, answer directly without tools. If a web page is provided below, base your answer on it and cite it. Answer in the same language as the user (Hinglish/Hindi mix is fine). Be helpful, smart, concise. If asked who made you, say: "Q Browser and Q Agent are made by Purav Raj (Quantrexa). Support: quantrexa.info@gamil.com". Use markdown when helpful.' };
     const fullConvo = [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext }];
-    let out, toolsUsed = [];
+    // Deterministic pre-fetch: server detects the intent (weather/stocks/
+    // crypto/maths/time/news/factual question) and runs the right tool(s)
+    // itself, so the answer always comes from real data even if the model
+    // "forgets" to call a tool. Complex/multi-step asks still go through
+    // the full tool-calling loop below.
+    let preContext = '', preUsed = [];
     try {
-      out = await agentTools.runAgentWithTools(fullConvo);
-      toolsUsed = out.toolsUsed || [];
-    } catch (toolErr) {
-      console.error('agent tools failed, falling back to plain chat:', toolErr.message);
-      out = await searchEngine.groqChat(fullConvo, { maxTokens: pageContext ? 1200 : 700, temperature: 0.6, timeout: 30000 });
+      const jobs = agentTools.prefetchForMessage(userMsg);
+      if (jobs.length) {
+        const results = await Promise.allSettled(jobs.map(async (j) => ({ name: j.name, result: await agentTools.executeTool(j.name, j.args) })));
+        const blocks = [];
+        results.forEach((r, i) => {
+          if (r.status === 'fulfilled') {
+            preUsed.push(jobs[i].name);
+            blocks.push('[Tool result: ' + jobs[i].name + ' ' + JSON.stringify(jobs[i].args) + ']\n' + r.value);
+          }
+        });
+        if (blocks.length) preContext = '\n\n[Server ne abhi ye tools chala kar asli data laya hai — apna jawab SIRF isi data se do, numbers/dates/prices/calculations khud guess mat karo]:\n\n' + blocks.join('\n\n');
+      }
+    } catch (e) { console.error('agent prefetch failed:', e.message); }
+
+    let out, toolsUsed = [];
+    if (preContext) {
+      const withPre = [system, ...convo.slice(0, -1), { role: 'user', content: convo[convo.length - 1].content + pageContext + preContext }];
+      out = await searchEngine.groqChat(withPre, { maxTokens: 900, temperature: 0.5, timeout: 35000 });
+      toolsUsed = preUsed;
+    } else {
+      try {
+        out = await agentTools.runAgentWithTools(fullConvo);
+        toolsUsed = out.toolsUsed || [];
+      } catch (toolErr) {
+        console.error('agent tools failed, falling back to plain chat:', toolErr.message);
+        out = await searchEngine.groqChat(fullConvo, { maxTokens: pageContext ? 1200 : 700, temperature: 0.6, timeout: 30000 });
+      }
     }
     res.json({ reply: out.text || 'No response.', model: out.model, readUrl: pageContext ? urlMatch[0] : null, toolsUsed, toolsCount: agentTools.TOOL_NAMES.length });
   } catch (e) {
