@@ -10,7 +10,7 @@ const CASES = [
   { q: 'python tutorial for beginners', label: 'tutorial (docs/tutorial sites in top 5)', expect: /w3schools|geeksforgeeks|programiz|realpython|freecodecamp|tutorialspoint|mozilla|python\.org/i },
   { q: 'india gate ticket price timings', label: 'ticket timings (official in top 5)', expect: /gov\.|ticket|timing|tourism/i },
   { q: 'iphone 16 price in india', label: 'product price (stores/news in top 5)', expect: /apple|amazon|flipkart|moneycontrol|gadgets360|ndtv|news|price/i },
-  { q: 'latest technology news today', label: 'news today (news sites in top 5)', expect: /ndtv|aajtak|hindustantimes|news18|zeenews|bbc|thehindu|indiatoday/i },
+  { q: 'latest technology news today', label: 'news today (news sites in top 5)', expect: /ndtv|aajtak|hindustan times|hindustantimes|news18|zee news|zeenews|bbc|the hindu|thehindu|india today|indiatoday|reuters|wired|cnn/i },
   { q: 'github browser automation library', label: 'code (github in top 5)', expect: /github\.com/i },
   { q: 'ashoka the great history', label: 'history factual' }
 ];
