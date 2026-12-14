@@ -122,6 +122,7 @@ See `.env.example`. Important ones:
 - **Find in page** (Ctrl+F), **zoom** controls, **custom context menu**
   (new Q tab / copy / bookmark / AI padho), **voice search** (mic),
   home clock, shortcuts modal (Ctrl+L, Ctrl+K, Ctrl+F, `/`, Alt+←/→, F11)
+- **Motion-glass UI (v2.2.0)** — result/image/video/history cards par frosted-glass (backdrop-blur), pointer spotlight glow, shine sweep, staggered entrance animation aur animated aurora background; Settings me **Motion effects** toggle (OFF = halka/fast, reduced-motion bhi respect hota hai)
 - **Fully independent frontend** — system fonts only (no Google Fonts),
   favicons served by `/api/favicon` (no Google favicon service),
   thumbnails via `/api/thumb` (image CDNs see server IP)

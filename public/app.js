@@ -22,9 +22,10 @@
     accent: 'violet',
     fontSize: 'normal',
     defaultZoom: '100',
-    agentLang: 'auto'
+    agentLang: 'auto',
+    motion: true
   };
-  const APP_VERSION = '2.1.0';
+  const APP_VERSION = '2.2.0';
   const state = {
     view: 'home',
     searchType: 'web',
@@ -126,6 +127,7 @@
     $('vpnLabel').textContent = on ? 'Q Shield: ON' : 'Q Shield: OFF';
     $('vpnDot').style.background = on ? '#2ee6a6' : '#5a647a';
     document.documentElement.dataset.accent = state.settings.accent || 'violet';
+    document.documentElement.dataset.motion = state.settings.motion === false ? 'off' : 'on';
     document.documentElement.style.fontSize = ({ compact: '14px', normal: '16px', large: '18px' })[state.settings.fontSize || 'normal'] || '16px';
     state.searchType = state.settings.defaultSearch || 'web';
     syncSearchTabs();
@@ -152,6 +154,7 @@
     setVal('settingFontSize', state.settings.fontSize || 'normal');
     setVal('settingZoom', String(state.settings.defaultZoom || '100'));
     setVal('settingAgentLang', state.settings.agentLang || 'auto');
+    setChk('settingMotion', state.settings.motion !== false);
     setChk('shieldProxyToggle', !!state.settings.vpn);
     setChk('shieldRtcToggle', state.settings.webrtcBlock !== false);
   }
@@ -709,7 +712,7 @@
 
   function skeletonCards(n) {
     let out = '';
-    for (let i=0;i<n;i++) out += '<div class="result-card" style="opacity:.55"><div class="result-source">Loading...</div><div class="result-title" style="height:18px;background:#1f2a44;border-radius:6px;width:60%"></div><div class="result-snippet" style="height:14px;background:#1a233a;border-radius:6px;width:90%;margin-top:10px"></div></div>';
+    for (let i = 0; i < n; i++) out += '<div class="result-card skeleton-card"><div class="result-source skeleton-line" style="width:38%">&nbsp;</div><div class="result-title skeleton-line" style="height:18px;width:60%"></div><div class="result-snippet skeleton-line" style="height:14px;width:90%;margin-top:10px"></div></div>';
     return out;
   }
   function errorState(msg) { return '<div class="empty-state"><div class="empty-icon">⚠️</div><h3>Something went wrong</h3><p>'+esc(msg)+'</p></div>'; }
@@ -1456,6 +1459,7 @@
   bindSelectSetting('settingFontSize', 'fontSize');
   bindSelectSetting('settingZoom', 'defaultZoom', () => setZoom(parseInt(state.settings.defaultZoom, 10) || 100));
   bindSelectSetting('settingAgentLang', 'agentLang');
+  bindToggleSetting('settingMotion', 'motion');
 
   // ---------- What's new banner (once per version) ----------
   function checkUpdateBanner() {
@@ -1503,6 +1507,31 @@
   if (videoModalEl) videoModalEl.addEventListener('click', (e) => { if (e.target === videoModalEl) closeVideoPlayer(); });
   const videoOpenTabBtn = $('videoOpenTab');
   if (videoOpenTabBtn) videoOpenTabBtn.addEventListener('click', () => { const u = currentVideoUrl; closeVideoPlayer(); if (u) openUrl(u); });
+
+  // ---------- Glass card pointer spotlight (motion-glass) ----------
+  if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let spotlightRaf = 0;
+    let spotlightTarget = null;
+    let spotlightX = 0;
+    let spotlightY = 0;
+    const applySpotlight = () => {
+      spotlightRaf = 0;
+      if (!spotlightTarget) return;
+      const rect = spotlightTarget.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      spotlightTarget.style.setProperty('--mx', (((spotlightX - rect.left) / rect.width) * 100).toFixed(2) + '%');
+      spotlightTarget.style.setProperty('--my', (((spotlightY - rect.top) / rect.height) * 100).toFixed(2) + '%');
+    };
+    document.addEventListener('pointermove', (e) => {
+      if (state.settings.motion === false) return;
+      const card = e.target && e.target.closest ? e.target.closest('.result-card,.hf-card,.image-card,.video-card,.list-card,.ai-overview,.deep-panel') : null;
+      spotlightTarget = card;
+      if (!card) return;
+      spotlightX = e.clientX;
+      spotlightY = e.clientY;
+      if (!spotlightRaf) spotlightRaf = requestAnimationFrame(applySpotlight);
+    }, { passive: true });
+  }
 
   // ---------- Misc ----------
   document.getElementById('btnRefresh').addEventListener('click', () => {

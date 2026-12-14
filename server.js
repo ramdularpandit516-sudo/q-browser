@@ -346,11 +346,11 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
 });
 
 // ---------- Meta / health ----------
-app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '2.1.0', time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Q Browser API', version: '2.2.0', time: new Date().toISOString() }));
 app.get('/api/meta', (req, res) => {
   res.json({
     name: 'Q Browser',
-    version: '2.1.0',
+    version: '2.2.0',
     madeBy: 'Purav Raj',
     brand: 'Quantrexa',
     support: 'quantrexa.info@gamil.com',

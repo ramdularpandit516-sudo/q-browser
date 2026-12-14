@@ -1,6 +1,6 @@
 {
   "name": "q-browser",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Q Browser - A fast, secure, independent personal browser by Purav Raj (Quantrexa)",
   "main": "server.js",
   "scripts": {
