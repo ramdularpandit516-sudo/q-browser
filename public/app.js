@@ -25,7 +25,7 @@
     agentLang: 'auto',
     motion: true
   };
-  const APP_VERSION = '2.2.0';
+  const APP_VERSION = '2.2.1';
   const state = {
     view: 'home',
     searchType: 'web',
